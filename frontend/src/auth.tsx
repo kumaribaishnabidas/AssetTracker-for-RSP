@@ -5,7 +5,8 @@ import type { AuthUser } from "./types";
 
 interface AuthContextValue {
   user: AuthUser | null;
-  login: (username: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<string>;
+  verifyOtp: (challenge: string, code: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -15,7 +16,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(() => (getToken() ? getStoredUser() : null));
 
   const login = useCallback(async (username: string, password: string) => {
-    const session = await api.login(username, password);
+    const result = await api.login(username, password);
+    return result.challenge;
+  }, []);
+
+  const verifyOtp = useCallback(async (challenge: string, code: string) => {
+    const session = await api.verifyLoginOtp(challenge, code);
     setSession(session);
     setUser(session);
   }, []);
@@ -25,7 +31,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
-  const value = useMemo(() => ({ user, login, logout }), [user, login, logout]);
+  const value = useMemo(() => ({ user, login, verifyOtp, logout }), [user, login, verifyOtp, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
