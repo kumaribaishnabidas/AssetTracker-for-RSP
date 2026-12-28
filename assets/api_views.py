@@ -1,5 +1,7 @@
 """DRF API views for AssetTrack (mounted at `/api/v1/`)."""
+import base64
 import csv
+import secrets
 from decimal import Decimal, InvalidOperation
 from datetime import timedelta
 import json
@@ -22,6 +24,15 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from webauthn import (
+    base64url_to_bytes,
+    generate_authentication_options,
+    generate_registration_options,
+    options_to_json,
+    verify_authentication_response,
+    verify_registration_response,
+)
+from webauthn.helpers.structs import PublicKeyCredentialDescriptor
 
 from .models import (
     Asset,
@@ -595,6 +606,145 @@ class CurrentProfileView(APIView):
             profile.save(update_fields=["phone", "department"])
             request.user.save(update_fields=["first_name", "last_name"])
         return self.get(request)
+
+
+class PasskeyRegistrationOptions(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        profile = EmployeeProfile.objects.filter(user=request.user).first()
+        if not profile:
+            return Response({"detail": "Employee profile not found."}, status=status.HTTP_404_NOT_FOUND)
+        challenge = secrets.token_bytes(32)
+        options = generate_registration_options(
+            rp_id=settings.WEBAUTHN_RP_ID,
+            rp_name="AssetTrack",
+            user_id=request.user.pk.to_bytes(8, "big"),
+            user_name=request.user.username,
+            user_display_name=request.user.get_full_name() or request.user.username,
+            challenge=challenge,
+        )
+        payload = json.loads(options_to_json(options))
+        payload["challenge_token"] = signing.dumps({
+            "user_id": request.user.pk,
+            "challenge": base64.urlsafe_b64encode(challenge).decode().rstrip("="),
+        }, salt="assets.api_passkey_registration")
+        return Response(payload)
+
+
+class PasskeyRegistrationVerify(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        token = request.data.get("challenge_token")
+        credential = request.data.get("credential")
+        try:
+            payload = signing.loads(token, salt="assets.api_passkey_registration", max_age=300)
+            if payload.get("user_id") != request.user.pk or not isinstance(credential, dict):
+                raise ValueError("Invalid registration challenge.")
+            profile = EmployeeProfile.objects.get(user=request.user)
+            verification = verify_registration_response(
+                credential=credential,
+                expected_challenge=base64url_to_bytes(payload["challenge"]),
+                expected_rp_id=settings.WEBAUTHN_RP_ID,
+                expected_origin=settings.WEBAUTHN_ORIGIN,
+            )
+            profile.webauthn_credential_id = base64.urlsafe_b64encode(
+                verification.credential_id
+            ).decode().rstrip("=")
+            profile.webauthn_public_key = base64.urlsafe_b64encode(
+                verification.credential_public_key
+            ).decode().rstrip("=")
+            profile.webauthn_sign_count = verification.sign_count
+            profile.save(update_fields=[
+                "webauthn_credential_id", "webauthn_public_key", "webauthn_sign_count"
+            ])
+        except Exception:
+            return Response(
+                {"detail": "Passkey registration could not be verified. Please try again."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response({"ok": True})
+
+
+class PasskeyLoginOptions(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        employee_id = str(request.query_params.get("employee_id") or "").strip()
+        profile = EmployeeProfile.objects.select_related("user").filter(
+            employee_id__iexact=employee_id,
+            user__is_active=True,
+        ).exclude(webauthn_credential_id__isnull=True).exclude(webauthn_credential_id="").first()
+        if not profile:
+            return Response({"detail": "Passkey sign-in is unavailable for this account."},
+                            status=status.HTTP_404_NOT_FOUND)
+        challenge = secrets.token_bytes(32)
+        options = generate_authentication_options(
+            rp_id=settings.WEBAUTHN_RP_ID,
+            challenge=challenge,
+            allow_credentials=[
+                PublicKeyCredentialDescriptor(id=base64url_to_bytes(profile.webauthn_credential_id))
+            ],
+        )
+        payload = json.loads(options_to_json(options))
+        payload["challenge_token"] = signing.dumps({
+            "user_id": profile.user_id,
+            "profile_id": profile.pk,
+            "challenge": base64.urlsafe_b64encode(challenge).decode().rstrip("="),
+        }, salt="assets.api_passkey_login")
+        return Response(payload)
+
+
+class PasskeyLoginVerify(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def post(self, request):
+        token = request.data.get("challenge_token")
+        credential = request.data.get("credential")
+        try:
+            payload = signing.loads(token, salt="assets.api_passkey_login", max_age=300)
+            if not isinstance(credential, dict):
+                raise ValueError("Invalid credential.")
+            profile = EmployeeProfile.objects.select_related("user").get(
+                pk=payload["profile_id"],
+                user_id=payload["user_id"],
+                user__is_active=True,
+            )
+            if not profile.webauthn_public_key or not profile.webauthn_credential_id:
+                raise ValueError("No passkey registered.")
+            verification = verify_authentication_response(
+                credential=credential,
+                expected_challenge=base64url_to_bytes(payload["challenge"]),
+                expected_rp_id=settings.WEBAUTHN_RP_ID,
+                expected_origin=settings.WEBAUTHN_ORIGIN,
+                credential_public_key=base64url_to_bytes(profile.webauthn_public_key),
+                credential_current_sign_count=profile.webauthn_sign_count,
+            )
+            credential_id = base64.urlsafe_b64encode(verification.credential_id).decode().rstrip("=")
+            if credential_id != profile.webauthn_credential_id:
+                raise ValueError("Credential mismatch.")
+            profile.webauthn_sign_count = verification.new_sign_count
+            profile.save(update_fields=["webauthn_sign_count"])
+        except Exception:
+            return Response({"detail": "Passkey could not be verified. Try password sign-in instead."},
+                            status=status.HTTP_401_UNAUTHORIZED)
+
+        try:
+            send_login_otp(profile.user)
+        except Exception:
+            return Response({"detail": "We couldn't send the required email verification code."},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        otp_challenge = signing.dumps({"user_id": profile.user_id}, salt="assets.api_login_otp")
+        return Response({
+            "otp_required": True,
+            "challenge": otp_challenge,
+            "detail": "Passkey verified. A sign-in code has been sent to your registered email address.",
+        })
 
 
 class CustomAuthToken(APIView):
