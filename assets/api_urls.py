@@ -12,6 +12,8 @@ from .api_views import (
     DashboardStatsView,
     MaintenanceOverviewView,
     ReportsOverviewView,
+    ReactRegistrationView,
+    CurrentProfileView,
     DepartmentViewSet,
     EmployeeProfileViewSet,
     NotificationViewSet,
@@ -29,6 +31,8 @@ router.register(r"consumables", ConsumableViewSet, basename="api-consumable")
 router.register(r"notifications", NotificationViewSet, basename="api-notification")
 
 urlpatterns = [
+    path("auth/register/", ReactRegistrationView.as_view(), name="api-register"),
+    path("profile/me/", CurrentProfileView.as_view(), name="api-current-profile"),
     path("auth/token/", CustomAuthToken.as_view(), name="api-token-auth"),
     path("auth/token/verify/", VerifyAuthTokenOTP.as_view(), name="api-token-verify"),
     path("dashboard/stats/", DashboardStatsView.as_view(), name="api-dashboard-stats"),
