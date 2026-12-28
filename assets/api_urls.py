@@ -7,6 +7,7 @@ from .api_views import (
     AssetViewSet,
     ConsumableViewSet,
     CustomAuthToken,
+    VerifyAuthTokenOTP,
     DashboardStatsView,
     DepartmentViewSet,
     EmployeeProfileViewSet,
@@ -26,6 +27,7 @@ router.register(r"notifications", NotificationViewSet, basename="api-notificatio
 
 urlpatterns = [
     path("auth/token/", CustomAuthToken.as_view(), name="api-token-auth"),
+    path("auth/token/verify/", VerifyAuthTokenOTP.as_view(), name="api-token-verify"),
     path("dashboard/stats/", DashboardStatsView.as_view(), name="api-dashboard-stats"),
     path("realtime/events/", RealtimeEventsView.as_view(), name="api-realtime-events"),
     path("", include(router.urls)),
