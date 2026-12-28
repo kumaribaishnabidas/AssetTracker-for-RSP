@@ -227,9 +227,8 @@ body{
 
     <div class="fast-signin">
       <button type="button" class="fast-btn" id="passkey-btn" aria-label="Sign in with a passkey"><i class="bi bi-fingerprint" aria-hidden="true"></i>Passkey</button>
-      <button type="button" class="fast-btn" id="face-btn" aria-label="Sign in with face recognition"><i class="bi bi-camera" aria-hidden="true"></i>Face sign-in</button>
     </div>
-    <p class="fast-hint">Set up a passkey or face sign-in from your Profile page after signing in once. Have your Employee ID handy.</p>
+    <p class="fast-hint">Set up a passkey from your Profile page after signing in once. Have your Employee ID handy.</p>
 
     <hr class="divider">
     <div class="footer-note">
@@ -238,11 +237,6 @@ body{
   </div>
 </div>
 
-<!-- hidden camera element for face sign-in -->
-<video id="face-video" autoplay playsinline style="display:none;width:1px;height:1px;"></video>
-<canvas id="face-canvas" style="display:none;"></canvas>
-
-<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
 <script>
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -360,47 +354,6 @@ document.getElementById('passkey-btn').addEventListener('click', async () => {
   }
 });
 
-// ── Real face sign-in using face-api.js (loaded from CDN), computing an actual descriptor
-// in the browser and sending only the numeric vector — never the image itself ──
-const FACE_MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
-let faceModelsLoaded = false;
-async function loadFaceApiModels(){
-  if(faceModelsLoaded) return;
-  await faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL);
-  await faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODEL_URL);
-  await faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URL);
-  faceModelsLoaded = true;
-}
-
-document.getElementById('face-btn').addEventListener('click', async () => {
-  const video = document.getElementById('face-video');
-  try{
-    await loadFaceApiModels();
-    const stream = await navigator.mediaDevices.getUserMedia({ video: {} });
-    video.srcObject = stream;
-    await new Promise(r => video.onloadedmetadata = () => { video.play(); r(); });
-    await new Promise(r => setTimeout(r, 500));
-
-    const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
-      .withFaceLandmarks().withFaceDescriptor();
-    stream.getTracks().forEach(t => t.stop());
-
-    if(!detection){
-      showStatus('We couldn’t spot a face in the camera view. Try facing the camera directly in good lighting, then choose Face sign-in again.', 'error');
-      return;
-    }
-
-    const resp = await fetch('/api/face/login-verify/', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
-      body: JSON.stringify({ descriptor: Array.from(detection.descriptor) }),
-    });
-    const result = await resp.json();
-    if(result.ok){ showStatus('Face matched — opening your dashboard…', 'success'); window.location.href = result.redirect || '/'; }
-    else{ showStatus(result.error || 'We couldn’t match that face. Try again in good lighting, or sign in with your password.', 'error'); }
-  }catch(e){
-    showStatus('Camera unavailable, or your face hasn’t been enrolled yet. Check your browser’s camera permission, or sign in with your password once and set up face sign-in from your Profile page.', 'error');
-  }
-});
 </script>
 </body>
 </html>
