@@ -15,6 +15,7 @@ from django.http import FileResponse, HttpResponse, JsonResponse
 from rest_framework.response import Response
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from .serializers import (AssetSerializer, AssetLogSerializer,
                           DepartmentSerializer, EmployeeProfileSerializer,
@@ -901,10 +902,15 @@ def notification_center(request):
 
 
 @login_required
+@require_POST
 def notification_mark_read(request, pk):
-    note = get_object_or_404(Notification, pk=pk)
-    note.is_read = True
-    note.save(update_fields=["is_read"])
+    note = get_object_or_404(
+        Notification.objects.filter(Q(recipient__isnull=True) | Q(recipient=request.user)),
+        pk=pk,
+    )
+    if not note.is_read:
+        note.is_read = True
+        note.save(update_fields=["is_read"])
     if note.asset:
         return redirect("asset_detail", asset_id=note.asset.asset_id)
     return redirect("notification_center")
