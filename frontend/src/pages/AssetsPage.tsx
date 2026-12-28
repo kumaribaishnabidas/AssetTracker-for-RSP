@@ -71,12 +71,12 @@ function AssetDetailDrawer({
                 <p className="font-semibold text-slate-800">Asset QR Label</p>
                 <p>Scan to open this asset&apos;s record and history from any device.</p>
                 <a
-                  href={`/assets/${encodeURIComponent(asset.asset_id)}/qr/`}
+                  href={`/labels?ids=${encodeURIComponent(asset.asset_id)}`}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-block font-medium text-blue-600 hover:underline"
                 >
-                  Open printable label →
+                  Print QR label
                 </a>
               </div>
             </div>
