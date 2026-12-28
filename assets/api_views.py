@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 from datetime import timedelta
 import json
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import signing
 from django.db import transaction
@@ -15,6 +16,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission, IsAuthenticated
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -26,9 +28,10 @@ from .models import (
     Department,
     EmployeeProfile,
     Notification,
+    ScanLog,
     TransferRequest,
 )
-from .utils import budget_by_department_quarter, utilization_by_location, send_login_otp, verify_login_otp
+from .utils import budget_by_department_quarter, utilization_by_location, parse_bulk_upload, build_assets_from_rows, send_login_otp, verify_login_otp
 from .serializers import (
     AssetLogSerializer,
     AssetSerializer,
@@ -199,6 +202,18 @@ class AssetViewSet(BaseModelViewSet):
         asset = self.get_object()
         qs = asset.logs.select_related("asset", "performed_by").order_by("-timestamp")[:50]
         return Response(AssetLogSerializer(qs, many=True).data)
+
+    @action(detail=False, methods=["post"], url_path="scan")
+    def scan(self, request):
+        asset_id = str(request.data.get("asset_id") or "").strip()
+        if not asset_id:
+            return Response({"detail": "asset_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        asset = Asset.objects.filter(asset_id__iexact=asset_id).first()
+        if not asset:
+            return Response({"detail": "Asset not found."}, status=status.HTTP_404_NOT_FOUND)
+        ScanLog.objects.create(asset=asset, scanned_by=request.user, method="MANUAL")
+        return Response({"asset_id": asset.asset_id, "detail": "Asset scan recorded."})
+
 
     @action(detail=False, methods=["get"], url_path="export-csv")
     def export_csv(self, request):
@@ -668,6 +683,59 @@ def _realtime_snapshot(user):
     }
 
 
+
+
+class BulkAssetImportView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        if not is_staff_or_admin(request.user):
+            return Response({"detail": "Only STAFF or ADMIN users can import assets."},
+                            status=status.HTTP_403_FORBIDDEN)
+        uploaded = request.FILES.get("file")
+        if not uploaded:
+            return Response({"detail": "Select a CSV or XLSX file to import."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if not uploaded.name.lower().endswith((".csv", ".xlsx")):
+            return Response({"detail": "Only CSV and XLSX files are supported."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        default_department = None
+        department_id = request.data.get("default_department")
+        if department_id:
+            try:
+                default_department = Department.objects.get(pk=int(department_id))
+            except (Department.DoesNotExist, TypeError, ValueError):
+                return Response({"detail": "Select a valid default department."},
+                                status=status.HTTP_400_BAD_REQUEST)
+        try:
+            rows, errors = parse_bulk_upload(
+                uploaded,
+                max_rows=getattr(settings, "BULK_UPLOAD_MAX_ROWS", 5000),
+            )
+            if errors:
+                return Response({"errors": errors}, status=status.HTTP_400_BAD_REQUEST)
+            with transaction.atomic():
+                assets = build_assets_from_rows(rows, default_department=default_department)
+                Asset.objects.bulk_create(assets)
+                created = list(Asset.objects.filter(asset_id__in=[asset.asset_id for asset in assets]))
+                for asset in created:
+                    asset.generate_qr_code()
+                    asset.generate_barcode()
+                AssetLog.objects.bulk_create([
+                    AssetLog(
+                        asset=asset,
+                        action="CREATED",
+                        remarks="Bulk-imported via React application",
+                        performed_by=request.user,
+                    )
+                    for asset in created
+                ])
+        except (ValueError, TypeError, KeyError, OSError) as exc:
+            return Response({"detail": f"Import validation failed: {exc}"},
+                            status=status.HTTP_400_BAD_REQUEST)
+        return Response({"count": len(created), "asset_ids": [asset.asset_id for asset in created]},
+                        status=status.HTTP_201_CREATED)
 
 
 class MaintenanceOverviewView(APIView):
