@@ -132,6 +132,7 @@ The versioned API is mounted at `/api/v1/`. Interactive API documentation is ava
 | `GET /api/v1/dashboard/stats/` | Dashboard statistics |
 | `GET /api/v1/maintenance/overview/` | Maintenance and warranty overview |
 | `GET /api/v1/reports/overview/` | Department, budget and utilisation reports |
+| `GET /api/v1/asset-logs/export-csv/` | Export filtered activity history as CSV |
 | `POST /api/v1/assets/import/` | CSV/XLSX bulk import (STAFF/ADMIN) |
 | `POST /api/v1/assets/scan/` | Record an authenticated asset lookup |
 | `POST /api/v1/auth/register/` | Create a VIEWER account |
@@ -188,14 +189,15 @@ The GitHub Actions workflow runs backend lint/checks/tests and the frontend buil
 
 ## Deployment
 
-A Dockerfile and Render Blueprint are included. Review `render.yaml` and the environment variables before creating or updating a hosted service. Confirm the database is persistent, SMTP is configured, the public host is correct for CSRF and WebAuthn, and production secrets are stored in the host rather than in Git.
+A Dockerfile and Render Blueprint are included. The Blueprint uses manual deployment (`autoDeploy: false`). Review `render.yaml` and the environment variables before creating or updating a hosted service. Confirm the database is persistent, SMTP is configured, the public host is correct for CSRF and WebAuthn, and production secrets are stored in the host rather than in Git.
 
 Do not treat a successful build as proof that a production deployment is healthy. After deployment, verify sign-in/OTP delivery, asset creation and updates, permissions, database persistence, QR links, and background tasks against the live service.
 
 ## Current limitations
 
-- The React SPA now covers the principal employee workflows, including registration, profile updates, asset editing, bulk import, QR scanning/printing, maintenance, department/budget/utilisation reports, and activity history. Some administrative configuration and Django-specific account recovery or admin tasks remain in Django admin and are not part of the React SPA.
+- The React SPA now covers the principal employee workflows, including registration, profile updates, asset editing, bulk import, QR scanning/printing, maintenance, department/budget/utilisation reports, and activity history. Password recovery still uses Django's built-in reset pages, while role promotion and department configuration remain in Django admin. Keep the server-rendered templates until those remaining workflows and the live deployment are verified.
 - The React passkey flow requires WebAuthn-compatible browser support and a correctly configured production origin/RP ID. Email OTP remains mandatory after passkey verification.
+- Password recovery still uses Django's built-in password-reset views and templates. Administrative role promotion and department configuration remain in Django admin; these are intentionally retained until equivalent React administration is designed and verified.
 - Email OTP depends on a correctly configured mail provider. Console email is suitable only for local development.
 - Passkeys require the deployed origin and RP ID to be configured correctly.
 - The project includes deployment configuration, but each deployment still requires environment configuration and post-deploy verification.
