@@ -44,7 +44,7 @@ export default function LoginPage() {
       if (!username.trim()) throw new Error("Enter your Employee ID before using a passkey.");
       const options = await api.passkeyLoginOptions(username.trim());
       const credential = await navigator.credentials.get({
-        publicKey: requestOptions(options as Parameters<typeof requestOptions>[0]),
+        publicKey: requestOptions(options as unknown as Parameters<typeof requestOptions>[0]),
       });
       if (!(credential instanceof PublicKeyCredential)) throw new Error("Passkey sign-in was cancelled.");
       const result = await api.verifyPasskeyLogin(options.challenge_token, serializeAuthentication(credential));
