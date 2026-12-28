@@ -1,3 +1,4 @@
+# ruff: noqa: F405
 """Assets views for AssetTrack."""
 from ._shared import *  # noqa: F403
 
