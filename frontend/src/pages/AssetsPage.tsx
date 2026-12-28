@@ -196,10 +196,10 @@ function EditAssetModal({
   asset: Asset;
   departments: Department[];
   onClose: () => void;
-  onSave: (payload: Record<string, unknown>) => void;
+  onSave: (payload: Record<string, unknown>) => Promise<void>;
 }) {
   const [saving, setSaving] = useState(false);
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const payload: Record<string, unknown> = {
@@ -215,11 +215,10 @@ function EditAssetModal({
       maintenance_notes: form.get("maintenance_notes") || "",
     };
     setSaving(true);
-    onSave(payload);
-    window.setTimeout(() => setSaving(false), 0);
+    try { await onSave(payload); } finally { setSaving(false); }
   };
   return <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/50 p-4">
-    <form onSubmit={submit} className="my-8 grid w-full max-w-2xl gap-3 rounded-xl bg-white p-6 shadow-xl sm:grid-cols-2">
+    <form onSubmit={(event) => void submit(event)} className="my-8 grid w-full max-w-2xl gap-3 rounded-xl bg-white p-6 shadow-xl sm:grid-cols-2">
       <div className="sm:col-span-2"><div className="flex items-start justify-between"><div><h2 className="text-lg font-bold text-slate-900">Edit asset</h2><p className="text-xs text-slate-500">{asset.asset_id}</p></div><button type="button" className="btn-secondary btn-sm" onClick={onClose}>Close</button></div></div>
       <label className="text-sm"><span className="mb-1 block text-slate-600">Name</span><input className="input w-full" name="name" required defaultValue={asset.name} /></label>
       <label className="text-sm"><span className="mb-1 block text-slate-600">Category</span><select className="input w-full" name="category" defaultValue={asset.category}>{categories.map((item) => <option key={item} value={item}>{item.replaceAll("_"," ")}</option>)}</select></label>
@@ -747,7 +746,7 @@ export default function AssetsPage() {
           asset={editingAsset}
           departments={departments}
           onClose={() => setEditingAsset(null)}
-          onSave={(payload) => void handleUpdate(editingAsset.asset_id, payload)}
+          onSave={(payload) => handleUpdate(editingAsset.asset_id, payload)}
         />
       )}
     </div>
