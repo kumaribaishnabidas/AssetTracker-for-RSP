@@ -65,3 +65,18 @@ def test_only_admin_role_can_manage_employee_profiles_in_django_admin(make_user)
     request.user = admin_user
     assert model_admin.has_change_permission(request, staff_user.profile) is True
     assert model_admin.has_add_permission(request) is True
+
+@pytest.mark.django_db
+def test_user_without_profile_cannot_gain_staff_role_through_profile_page(client, django_user_model):
+    user = django_user_model.objects.create_user(
+        username="profile-only-user",
+        email="profile.only@example.com",
+        password="StrongPass123!",
+    )
+    client.force_login(user)
+
+    response = client.post(reverse("profile"), {"email": "profile.only@example.com"})
+
+    assert response.status_code == 302
+    profile = EmployeeProfile.objects.get(user=user)
+    assert profile.role == "VIEWER"
