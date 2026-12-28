@@ -44,6 +44,4 @@ urlpatterns = [
     path("api/passkey/register-verify/",  views.passkey_register_verify,  name="passkey_register_verify"),
     path("api/passkey/login-options/",    views.passkey_login_options,    name="passkey_login_options"),
     path("api/passkey/login-verify/",     views.passkey_login_verify,     name="passkey_login_verify"),
-    path("api/face/enroll/",              views.face_enroll,              name="face_enroll"),
-    path("api/face/login-verify/",        views.face_login_verify,        name="face_login_verify"),
 ]
