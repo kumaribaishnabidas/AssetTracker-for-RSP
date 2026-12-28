@@ -201,3 +201,17 @@ export interface ReportsOverview {
     idle_score: number;
   }>;
 }
+
+
+export interface CurrentProfile {
+  employee_id: string;
+  role: "ADMIN" | "STAFF" | "VIEWER";
+  department: number | null;
+  department_name: string | null;
+  phone: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  username: string;
+  has_passkey: boolean;
+}
