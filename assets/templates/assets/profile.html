@@ -28,9 +28,6 @@
           <button type="button" class="btn btn-sm btn-outline-light w-100 mb-2" id="enroll-passkey">
             <i class="bi bi-fingerprint me-1" aria-hidden="true"></i> {% if profile.has_passkey %}Re-enrol{% else %}Set up{% endif %} passkey
           </button>
-          <button type="button" class="btn btn-sm btn-outline-light w-100" id="enroll-face">
-            <i class="bi bi-camera me-1" aria-hidden="true"></i> {% if profile.has_face_login %}Re-enrol{% else %}Set up{% endif %} face sign-in
-          </button>
           <div id="enroll-status" style="font-size:.72rem;margin-top:8px;" role="status" aria-live="polite"></div>
         </div>
       </div>
@@ -75,7 +72,6 @@
 </div>
 {% endblock %}
 {% block extra_js %}
-<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
 <script>
 function csrf(){ return document.querySelector('[name=csrfmiddlewaretoken]').value; }
 const status = document.getElementById('enroll-status');
@@ -113,47 +109,5 @@ document.getElementById('enroll-passkey').addEventListener('click', async () => 
   }catch(e){ status.innerHTML = '<span class="text-danger">Passkey setup was cancelled or failed.</span>'; }
 });
 
-// ── Real face-login enrolment using face-api.js (loaded from CDN), computing an actual
-// 128-d face descriptor client-side — no raw images are ever sent to the server ──
-document.getElementById('enroll-face').addEventListener('click', async () => {
-  status.innerHTML = 'Loading face recognition model…';
-  try{
-    await loadFaceApiModels();
-    status.innerHTML = 'Requesting camera access…';
-    const stream = await navigator.mediaDevices.getUserMedia({ video: {} });
-    const video = document.createElement('video');
-    video.srcObject = stream; video.autoplay = true; video.muted = true;
-    document.body.appendChild(video); video.style.display='none';
-    await new Promise(r => video.onloadedmetadata = () => { video.play(); r(); });
-    await new Promise(r => setTimeout(r, 500));
-
-    status.innerHTML = 'Detecting face…';
-    const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
-      .withFaceLandmarks().withFaceDescriptor();
-    stream.getTracks().forEach(t => t.stop());
-    video.remove();
-
-    if(!detection){
-      status.innerHTML = '<span class="text-danger">No face detected — try again with better lighting, facing the camera directly.</span>';
-      return;
-    }
-    const descriptor = Array.from(detection.descriptor);
-    await fetch('/api/face/enroll/', {
-      method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':csrf()},
-      body: JSON.stringify({ descriptor })
-    });
-    status.innerHTML = '<span style="color:var(--success);">✓ Face enrolled — try it on the login screen.</span>';
-  }catch(e){ status.innerHTML = `<span class="text-danger">${e.message || 'Camera access was denied or unavailable.'}</span>`; }
-});
-
-const FACE_MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
-let faceModelsLoaded = false;
-async function loadFaceApiModels(){
-  if(faceModelsLoaded) return;
-  await faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL);
-  await faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODEL_URL);
-  await faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URL);
-  faceModelsLoaded = true;
-}
 </script>
 {% endblock %}
