@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
+import { requestOptions, serializeAuthentication } from "../services/webauthn";
+import { api } from "../services/api";
 
 export default function LoginPage() {
   const { user, login, verifyOtp } = useAuth();
@@ -12,6 +14,7 @@ export default function LoginPage() {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [passkeyMessage, setPasskeyMessage] = useState<string | null>(null);
 
   if (user) return <Navigate to="/" replace />;
 
@@ -32,6 +35,25 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handlePasskey = async () => {
+    setError(null); setPasskeyMessage(null); setLoading(true);
+    try {
+      if (!window.PublicKeyCredential) throw new Error("This browser does not support passkeys.");
+      if (!username.trim()) throw new Error("Enter your Employee ID before using a passkey.");
+      const options = await api.passkeyLoginOptions(username.trim());
+      const credential = await navigator.credentials.get({
+        publicKey: requestOptions(options as Parameters<typeof requestOptions>[0]),
+      });
+      if (!(credential instanceof PublicKeyCredential)) throw new Error("Passkey sign-in was cancelled.");
+      const result = await api.verifyPasskeyLogin(options.challenge_token, serializeAuthentication(credential));
+      setChallenge(result.challenge);
+      setPassword("");
+      setPasskeyMessage(result.detail);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Passkey sign-in failed.");
+    } finally { setLoading(false); }
   };
 
   const restartLogin = () => {
@@ -118,6 +140,12 @@ export default function LoginPage() {
           <button type="submit" className="btn-primary w-full" disabled={loading || (Boolean(challenge) && code.length !== 6)}>
             {loading ? "Verifying…" : challenge ? "Verify code and sign in" : "Continue"}
           </button>
+          {!challenge && (
+            <button type="button" className="btn-secondary w-full" disabled={loading || !username.trim()} onClick={() => void handlePasskey()}>
+              {loading ? "Waiting for device…" : "Sign in with passkey"}
+            </button>
+          )}
+          {passkeyMessage && <p className="text-center text-xs text-emerald-700" role="status">{passkeyMessage}</p>}
           {challenge && (
             <button type="button" className="w-full text-sm font-medium text-blue-700 hover:underline" onClick={restartLogin}>
               Back to password sign-in
