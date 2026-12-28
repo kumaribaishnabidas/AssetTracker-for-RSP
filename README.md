@@ -1,4 +1,4 @@
-# AssetTrack for RSP
+# Asset Tracker for RSP
 
 A practical, human-friendly asset register for the RSP team. It keeps one trustworthy record of
 every item the organisation owns — who has it, where it is, when it was bought, and when it next

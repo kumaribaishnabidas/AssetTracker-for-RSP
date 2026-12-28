@@ -27,7 +27,7 @@ export default function Layout() {
               <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-sm text-white">
                 AT
               </span>
-              AssetTrack
+              Asset Tracker
             </span>
             <nav className="hidden items-center gap-1 md:flex">
               {links.map((link) => (

@@ -35,7 +35,7 @@ export default function LoginPage() {
             AT
           </span>
           <div>
-            <h1 className="text-xl font-bold text-slate-900">AssetTrack RSP</h1>
+            <h1 className="text-xl font-bold text-slate-900">Asset Tracker RSP</h1>
             <p className="text-sm text-slate-500">Sign in to manage assets</p>
           </div>
         </div>
