@@ -1,6 +1,7 @@
 """DRF API views for AssetTrack (mounted at `/api/v1/`)."""
 import csv
 from decimal import Decimal, InvalidOperation
+from datetime import timedelta
 import json
 
 from django.contrib.auth.models import User
@@ -27,7 +28,7 @@ from .models import (
     Notification,
     TransferRequest,
 )
-from .utils import send_login_otp, verify_login_otp
+from .utils import budget_by_department_quarter, utilization_by_location, send_login_otp, verify_login_otp
 from .serializers import (
     AssetLogSerializer,
     AssetSerializer,
@@ -298,10 +299,28 @@ class AssetLogViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        qs = AssetLog.objects.select_related("asset", "performed_by")
-        asset_id = self.request.query_params.get("asset")
+        params = self.request.query_params
+        qs = AssetLog.objects.select_related("asset", "performed_by").order_by("-timestamp")
+        asset_id = params.get("asset")
+        action = params.get("action")
+        search = params.get("search")
+        date_from = params.get("date_from")
+        date_to = params.get("date_to")
         if asset_id:
             qs = qs.filter(asset__asset_id=asset_id)
+        if action:
+            qs = qs.filter(action=action)
+        if search:
+            qs = qs.filter(
+                Q(asset__asset_id__icontains=search)
+                | Q(asset__name__icontains=search)
+                | Q(remarks__icontains=search)
+                | Q(performed_by__username__icontains=search)
+            )
+        if date_from:
+            qs = qs.filter(timestamp__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(timestamp__date__lte=date_to)
         return qs
 
 
@@ -647,6 +666,81 @@ def _realtime_snapshot(user):
         "recent_activity": recent_logs,
         "latest_notifications": latest_notifications,
     }
+
+
+
+
+class MaintenanceOverviewView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        today = timezone.now().date()
+        assets = Asset.objects.select_related("department")
+        overdue = assets.filter(next_maintenance_date__lt=today).exclude(status="RETIRED")
+        due_soon = assets.filter(
+            next_maintenance_date__gte=today,
+            next_maintenance_date__lte=today + timedelta(days=7),
+        ).exclude(status="RETIRED")
+        scheduled = assets.filter(next_maintenance_date__gt=today + timedelta(days=7)).exclude(status="RETIRED")
+        warranty_expiring = assets.filter(
+            warranty_expiry_date__gte=today,
+            warranty_expiry_date__lte=today + timedelta(days=30),
+        )
+        warranty_expired = assets.filter(warranty_expiry_date__lt=today).exclude(status="RETIRED")
+        return Response({
+            "overdue": AssetSerializer(overdue, many=True).data,
+            "due_soon": AssetSerializer(due_soon, many=True).data,
+            "scheduled": AssetSerializer(scheduled, many=True).data,
+            "warranty_expiring": AssetSerializer(warranty_expiring, many=True).data,
+            "warranty_expired": AssetSerializer(warranty_expired, many=True).data,
+        })
+
+
+class ReportsOverviewView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        today = timezone.now().date()
+        department_rows = []
+        for department in Department.objects.all():
+            assets = Asset.objects.filter(department=department)
+            current_value = sum(
+                asset.depreciated_value or 0
+                for asset in assets.exclude(status="RETIRED").only(
+                    "purchase_cost", "useful_life_years", "salvage_value_pct", "purchase_date"
+                )
+            )
+            department_rows.append({
+                "id": department.pk,
+                "department": department.name,
+                "total": assets.count(),
+                "in_use": assets.filter(status="IN_USE").count(),
+                "maintenance": assets.filter(status="MAINTENANCE").count(),
+                "retired": assets.filter(status="RETIRED").count(),
+                "overdue": assets.filter(next_maintenance_date__lt=today).exclude(status="RETIRED").count(),
+                "warranty_soon": assets.filter(
+                    warranty_expiry_date__gte=today,
+                    warranty_expiry_date__lte=today + timedelta(days=30),
+                ).count(),
+                "current_value": round(float(current_value), 2),
+            })
+        department_rows.sort(key=lambda row: row["total"], reverse=True)
+        budget = budget_by_department_quarter(quarters=4)
+        budget_rows = [
+            {
+                "department": row["department"].name,
+                "spend_per_quarter": row["spend_per_quarter"],
+                "total_spend": row["total_spend"],
+                "current_value": row["current_value"],
+            }
+            for row in budget["rows"]
+        ]
+        return Response({
+            "departments": department_rows,
+            "unassigned_assets": Asset.objects.filter(department__isnull=True).count(),
+            "budget": {"labels": budget["labels"], "rows": budget_rows},
+            "utilization": utilization_by_location(),
+        })
 
 
 class RealtimeEventsView(APIView):
