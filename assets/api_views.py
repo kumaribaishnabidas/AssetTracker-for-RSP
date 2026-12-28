@@ -6,6 +6,8 @@ import json
 
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.contrib.auth.password_validation import validate_password
 from django.core import signing
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
@@ -501,6 +503,100 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 # ── Auth Token ──────────────────────────────────────────────────────────────
+class ReactRegistrationView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        email = str(request.data.get("email") or "").strip().lower()
+        first_name = str(request.data.get("first_name") or "").strip()
+        last_name = str(request.data.get("last_name") or "").strip()
+        password = request.data.get("password")
+        confirmation = request.data.get("password_confirm")
+        if not email or "@" not in email:
+            return Response({"email": "Enter a valid email address."}, status=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(password, str) or not isinstance(confirmation, str) or password != confirmation:
+            return Response({"password_confirm": "Passwords must match."}, status=status.HTTP_400_BAD_REQUEST)
+        if User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
+            return Response({"email": "An account with this email already exists."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        candidate = User(username=email, email=email, first_name=first_name, last_name=last_name)
+        try:
+            validate_password(password, user=candidate)
+        except DjangoValidationError as exc:
+            return Response({"password": list(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            candidate.set_password(password)
+            candidate.save()
+            profile = EmployeeProfile.objects.create(
+                user=candidate,
+                employee_id=f"EMP-{candidate.pk:04d}",
+                role="VIEWER",
+            )
+        return Response({
+            "detail": "Account created. Sign in with your email and password, then complete email verification.",
+            "employee_id": profile.employee_id,
+        }, status=status.HTTP_201_CREATED)
+
+
+class CurrentProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        profile = EmployeeProfile.objects.filter(user=request.user).select_related("department").first()
+        if not profile:
+            return Response({"detail": "Employee profile not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({
+            "employee_id": profile.employee_id,
+            "role": profile.role,
+            "department": profile.department_id,
+            "department_name": profile.department.name if profile.department else None,
+            "phone": profile.phone,
+            "first_name": request.user.first_name,
+            "last_name": request.user.last_name,
+            "email": request.user.email,
+            "username": request.user.username,
+            "has_passkey": profile.has_passkey,
+        })
+
+    def patch(self, request):
+        profile = EmployeeProfile.objects.filter(user=request.user).first()
+        if not profile:
+            return Response({"detail": "Employee profile not found."}, status=status.HTTP_404_NOT_FOUND)
+        allowed = {"phone", "department", "first_name", "last_name"}
+        unexpected = set(request.data.keys()) - allowed
+        if unexpected:
+            return Response({"detail": "Only contact and profile fields can be updated."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        phone = request.data.get("phone", profile.phone)
+        first_name = request.data.get("first_name", request.user.first_name)
+        last_name = request.data.get("last_name", request.user.last_name)
+        if not isinstance(phone, str) or len(phone) > 15:
+            return Response({"phone": "Phone must be 15 characters or fewer."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(first_name, str) or len(first_name) > 150:
+            return Response({"first_name": "First name is too long."}, status=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(last_name, str) or len(last_name) > 150:
+            return Response({"last_name": "Last name is too long."}, status=status.HTTP_400_BAD_REQUEST)
+        if "department" in request.data:
+            department_id = request.data.get("department")
+            if department_id in (None, ""):
+                profile.department = None
+            else:
+                try:
+                    profile.department = Department.objects.get(pk=int(department_id))
+                except (Department.DoesNotExist, TypeError, ValueError):
+                    return Response({"department": "Select a valid department."},
+                                    status=status.HTTP_400_BAD_REQUEST)
+        profile.phone = phone
+        request.user.first_name = first_name
+        request.user.last_name = last_name
+        with transaction.atomic():
+            profile.save(update_fields=["phone", "department"])
+            request.user.save(update_fields=["first_name", "last_name"])
+        return self.get(request)
+
+
 class CustomAuthToken(APIView):
     """Validate the password and start the mandatory email-OTP step."""
 
