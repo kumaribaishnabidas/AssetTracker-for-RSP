@@ -485,7 +485,7 @@ class CustomAuthToken(APIView):
         user = serializer.validated_data["user"]
         if not user.is_active or not user.email:
             return Response(
-                {"detail": "An active account with a verified email address is required for sign-in."},
+                {"detail": "An active account with an email address is required for sign-in."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         try:
