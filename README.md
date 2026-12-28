@@ -26,8 +26,8 @@ The repository currently contains two user interfaces. They share the Django app
 
 | Interface | Entry point | Current role |
 | --- | --- | --- |
-| Django templates | `/` | Broader workflow coverage, including registration, profile, scanning, labels, maintenance, and reports |
-| React single-page app | `/app/` | Primary interactive interface for dashboard, assets, transfers, consumables, notifications, maintenance, reports, activity, registration, profile, QR labels, scanning and imports |
+| Django templates | `/legacy-dashboard/` and existing legacy routes | Compatibility interface retained for remaining recovery and administration workflows |
+| React single-page app | `/` redirects to `/app/` | Primary interactive interface for dashboard, assets, transfers, consumables, notifications, maintenance, reports, activity, registration, profile, QR labels, scanning and imports |
 
 The React app is the recommended direction for the primary user experience. The Django templates should remain available until the missing React workflows have been migrated and verified.
 
