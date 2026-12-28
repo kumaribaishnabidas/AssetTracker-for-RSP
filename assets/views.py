@@ -200,7 +200,7 @@ def register_view(request):
                 department=cd.get("department"),
                 phone=cd.get("phone", ""),
                 profile_photo=cd.get("profile_photo"),
-                role="STAFF",
+                role="VIEWER",
             )
             messages.success(request, "Welcome to AssetTrack, " + (cd["first_name"] or "friend") + "! Your account is ready — sign in with your Employee ID and password.")
             return redirect("login")
