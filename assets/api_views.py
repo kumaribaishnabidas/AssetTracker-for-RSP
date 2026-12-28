@@ -5,13 +5,13 @@ import json
 import time
 
 from django.conf import settings
+from django.core import signing
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
 from django.http import HttpResponse, StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.authtoken.models import Token
-from rest_framework.authtoken.serializers import AuthTokenSerializer
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission, IsAuthenticated
@@ -28,6 +28,7 @@ from .models import (
     Notification,
     TransferRequest,
 )
+from .utils import send_login_otp, verify_login_otp
 from .serializers import (
     AssetLogSerializer,
     AssetSerializer,
@@ -468,7 +469,7 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
 
 # ── Auth Token ──────────────────────────────────────────────────────────────
 class CustomAuthToken(APIView):
-    """Exchange employee credentials for a DRF auth token."""
+    """Validate the password and start the mandatory email-OTP step."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -476,10 +477,66 @@ class CustomAuthToken(APIView):
     throttle_scope = "login"
 
     def post(self, request):
+        from rest_framework.authtoken.serializers import AuthTokenSerializer
+
         serializer = AuthTokenSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data["user"]
-        token, _ = Token.objects.get_or_create(user=user)
+        if not user.is_active or not user.email:
+            return Response(
+                {"detail": "An active account with a verified email address is required for sign-in."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            send_login_otp(user)
+        except Exception as exc:
+            message = str(exc)
+            response_status = (
+                status.HTTP_429_TOO_MANY_REQUESTS
+                if "Too many OTP requests" in message
+                else status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+            return Response(
+                {"detail": "We couldn't send a sign-in code. Please try again later."},
+                status=response_status,
+            )
+
+        challenge = signing.dumps({"user_id": user.pk}, salt="assets.api_login_otp")
+        return Response({
+            "otp_required": True,
+            "challenge": challenge,
+            "detail": "A sign-in code has been sent to your registered email address.",
+        })
+
+
+class VerifyAuthTokenOTP(APIView):
+    """Issue an API token only after the password-stage challenge and email OTP are verified."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def post(self, request):
+        challenge = request.data.get("challenge", "")
+        code = request.data.get("code", "")
+        if not isinstance(challenge, str) or not isinstance(code, str) or not code.isdigit() or len(code) != 6:
+            return Response({"detail": "A valid sign-in challenge and 6-digit code are required."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            payload = signing.loads(challenge, salt="assets.api_login_otp", max_age=300)
+            user = User.objects.get(pk=payload["user_id"], is_active=True)
+        except (signing.BadSignature, signing.SignatureExpired, KeyError, TypeError, ValueError, User.DoesNotExist):
+            return Response({"detail": "This sign-in request has expired. Please sign in again."},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        verified, error = verify_login_otp(user, code)
+        if not verified:
+            return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Rotate any previous API token only after the second factor succeeds.
+        Token.objects.filter(user=user).delete()
+        token = Token.objects.create(user=user)
         profile = getattr(user, "profile", None)
         return Response({
             "token": token.key,
