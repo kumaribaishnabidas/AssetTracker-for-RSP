@@ -121,8 +121,24 @@ export const api = {
     }),
   stats: () => request<DashboardStats>("/dashboard/stats/"),
 
+  asset: (assetId: string) => request<Asset>(`/assets/${encodeURIComponent(assetId)}/`),
   assets: (params: AssetQueryParams = {}) =>
     request<Paginated<Asset>>(`/assets/${buildAssetQuery(params)}`),
+  scanAsset: (asset_id: string) => request<{ asset_id: string; detail: string }>("/assets/scan/", { method: "POST", body: JSON.stringify({ asset_id }) }),
+  uploadAssets: async (file: File, defaultDepartment?: number) => {
+    const form = new FormData();
+    form.append("file", file);
+    if (defaultDepartment) form.append("default_department", String(defaultDepartment));
+    const token = getToken();
+    const response = await fetch(`${API_BASE}/assets/import/`, {
+      method: "POST",
+      headers: token ? { Authorization: `Token ${token}` } : {},
+      body: form,
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new ApiError(extractError(data, `Import failed (${response.status})`), response.status, data);
+    return data as { count: number; asset_ids: string[] };
+  },
   createAsset: (payload: Record<string, unknown>) =>
     request<Asset>("/assets/", { method: "POST", body: JSON.stringify(payload) }),
   updateAsset: (assetId: string, payload: Record<string, unknown>) =>
