@@ -14,6 +14,7 @@ const links = [
   { to: "/activity", label: "Activity" },
   { to: "/scan", label: "Scan" },
   { to: "/assets/import", label: "Bulk import" },
+  { to: "/profile", label: "My profile" },
 ];
 
 export default function Layout() {
