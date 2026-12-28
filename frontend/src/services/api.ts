@@ -6,6 +6,8 @@ import type {
   DashboardStats,
   Department,
   NotificationItem,
+  MaintenanceOverview,
+  ReportsOverview,
   Paginated,
   RealtimeSnapshot,
   TransferRequest,
@@ -123,6 +125,8 @@ export const api = {
     request<Paginated<Asset>>(`/assets/${buildAssetQuery(params)}`),
   createAsset: (payload: Record<string, unknown>) =>
     request<Asset>("/assets/", { method: "POST", body: JSON.stringify(payload) }),
+  updateAsset: (assetId: string, payload: Record<string, unknown>) =>
+    request<Asset>(`/assets/${encodeURIComponent(assetId)}/`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteAsset: (assetId: string) =>
     request<void>(`/assets/${encodeURIComponent(assetId)}/`, { method: "DELETE" }),
   assetLogs: (assetId: string) =>
@@ -161,6 +165,8 @@ export const api = {
 
   transfers: (status?: string) =>
     request<Paginated<TransferRequest>>(`/transfer-requests/${status ? `?status=${status}` : ""}`),
+  createTransfer: (payload: { asset: string; to_department: number; reason: string }) =>
+    request<TransferRequest>("/transfer-requests/", { method: "POST", body: JSON.stringify(payload) }),
   resolveTransfer: (id: number, action: "approve" | "reject", rejection_reason?: string) =>
     request<TransferRequest>(`/transfer-requests/${id}/${action}/`, {
       method: "POST",
@@ -168,6 +174,8 @@ export const api = {
     }),
 
   consumables: () => request<Paginated<Consumable>>("/consumables/"),
+  createConsumable: (payload: Record<string, unknown>) =>
+    request<Consumable>("/consumables/", { method: "POST", body: JSON.stringify(payload) }),
   adjustConsumable: (id: number, delta: number) =>
     request<Consumable>(`/consumables/${id}/adjust/`, {
       method: "POST",
@@ -180,6 +188,13 @@ export const api = {
   markAllNotificationsRead: () =>
     request<{ updated: number }>("/notifications/mark-all-read/", { method: "POST", body: "{}" }),
 
+  maintenanceOverview: () => request<MaintenanceOverview>("/maintenance/overview/"),
+  reportsOverview: () => request<ReportsOverview>("/reports/overview/"),
+  activityLogs: (params: { search?: string; action?: string; date_from?: string; date_to?: string } = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => value && query.set(key, value));
+    return request<Paginated<AssetLogItem>>(`/asset-logs/${query.size ? `?${query.toString()}` : ""}`);
+  },
   realtimeSnapshot: () => request<RealtimeSnapshot>("/realtime/events/?once=1"),
 };
 
