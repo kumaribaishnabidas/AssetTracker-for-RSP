@@ -7,6 +7,7 @@ from datetime import timedelta
 import json
 
 from django.conf import settings
+from django.core.validators import validate_email
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.contrib.auth.password_validation import validate_password
@@ -524,7 +525,9 @@ class ReactRegistrationView(APIView):
         last_name = str(request.data.get("last_name") or "").strip()
         password = request.data.get("password")
         confirmation = request.data.get("password_confirm")
-        if not email or "@" not in email:
+        try:
+            validate_email(email)
+        except DjangoValidationError:
             return Response({"email": "Enter a valid email address."}, status=status.HTTP_400_BAD_REQUEST)
         if not isinstance(password, str) or not isinstance(confirmation, str) or password != confirmation:
             return Response({"password_confirm": "Passwords must match."}, status=status.HTTP_400_BAD_REQUEST)
