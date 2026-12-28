@@ -3,6 +3,7 @@ import type {
   AssetLogItem,
   AuthUser,
   Consumable,
+  CurrentProfile,
   DashboardStats,
   Department,
   NotificationItem,
@@ -109,6 +110,11 @@ function buildAssetQuery(params: AssetQueryParams = {}): string {
 }
 
 export const api = {
+  register: (payload: { email: string; first_name: string; last_name: string; password: string; password_confirm: string }) =>
+    request<{ detail: string; employee_id: string }>("/auth/register/", { method: "POST", body: JSON.stringify(payload) }),
+  profile: () => request<CurrentProfile>("/profile/me/"),
+  updateProfile: (payload: Partial<Pick<CurrentProfile, "phone" | "department" | "first_name" | "last_name">>) =>
+    request<CurrentProfile>("/profile/me/", { method: "PATCH", body: JSON.stringify(payload) }),
   login: (username: string, password: string) =>
     request<{ otp_required: true; challenge: string; detail: string }>("/auth/token/", {
       method: "POST",
