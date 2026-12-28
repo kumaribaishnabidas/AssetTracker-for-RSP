@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth";
 import { api } from "../services/api";
 import type { Asset, AssetLogItem, Department } from "../types";
@@ -18,9 +18,13 @@ function statusBadge(status: Asset["status"]) {
 function AssetDetailDrawer({
   asset,
   onClose,
+  canEdit,
+  onEdit,
 }: {
   asset: Asset;
   onClose: () => void;
+  canEdit: boolean;
+  onEdit: () => void;
 }) {
   const [logs, setLogs] = useState<AssetLogItem[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(true);
@@ -53,14 +57,17 @@ function AssetDetailDrawer({
               <span className="badge bg-slate-100 text-slate-600">{asset.category_display}</span>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100"
-            aria-label="Close asset details"
-          >
-            ✕
-          </button>
+          <div className="flex items-center gap-2">
+            {canEdit && <button type="button" onClick={onEdit} className="btn-secondary btn-sm">Edit asset</button>}
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100"
+              aria-label="Close asset details"
+            >
+              Close
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5 text-sm">
@@ -180,8 +187,58 @@ function AssetDetailDrawer({
   );
 }
 
+function EditAssetModal({
+  asset,
+  departments,
+  onClose,
+  onSave,
+}: {
+  asset: Asset;
+  departments: Department[];
+  onClose: () => void;
+  onSave: (payload: Record<string, unknown>) => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const payload: Record<string, unknown> = {
+      name: String(form.get("name") || "").trim(),
+      category: form.get("category"),
+      status: form.get("status"),
+      department: form.get("department") ? Number(form.get("department")) : null,
+      location: form.get("location") || "",
+      purchase_date: form.get("purchase_date") || null,
+      purchase_cost: form.get("purchase_cost") || null,
+      next_maintenance_date: form.get("next_maintenance_date") || null,
+      warranty_expiry_date: form.get("warranty_expiry_date") || null,
+      maintenance_notes: form.get("maintenance_notes") || "",
+    };
+    setSaving(true);
+    onSave(payload);
+    window.setTimeout(() => setSaving(false), 0);
+  };
+  return <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/50 p-4">
+    <form onSubmit={submit} className="my-8 grid w-full max-w-2xl gap-3 rounded-xl bg-white p-6 shadow-xl sm:grid-cols-2">
+      <div className="sm:col-span-2"><div className="flex items-start justify-between"><div><h2 className="text-lg font-bold text-slate-900">Edit asset</h2><p className="text-xs text-slate-500">{asset.asset_id}</p></div><button type="button" className="btn-secondary btn-sm" onClick={onClose}>Close</button></div></div>
+      <label className="text-sm"><span className="mb-1 block text-slate-600">Name</span><input className="input w-full" name="name" required defaultValue={asset.name} /></label>
+      <label className="text-sm"><span className="mb-1 block text-slate-600">Category</span><select className="input w-full" name="category" defaultValue={asset.category}>{categories.map((item) => <option key={item} value={item}>{item.replaceAll("_"," ")}</option>)}</select></label>
+      <label className="text-sm"><span className="mb-1 block text-slate-600">Status</span><select className="input w-full" name="status" defaultValue={asset.status}>{statuses.filter(Boolean).map((item) => <option key={item} value={item}>{item.replaceAll("_"," ")}</option>)}</select></label>
+      <label className="text-sm"><span className="mb-1 block text-slate-600">Department</span><select className="input w-full" name="department" defaultValue={asset.department ?? ""}><option value="">Unassigned</option>{departments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label className="text-sm"><span className="mb-1 block text-slate-600">Location</span><input className="input w-full" name="location" defaultValue={asset.location} /></label>
+      <label className="text-sm"><span className="mb-1 block text-slate-600">Purchase date</span><input className="input w-full" type="date" name="purchase_date" defaultValue={asset.purchase_date ?? ""} /></label>
+      <label className="text-sm"><span className="mb-1 block text-slate-600">Purchase cost</span><input className="input w-full" type="number" min="0" step="0.01" name="purchase_cost" defaultValue={asset.purchase_cost ?? ""} /></label>
+      <label className="text-sm"><span className="mb-1 block text-slate-600">Next maintenance</span><input className="input w-full" type="date" name="next_maintenance_date" defaultValue={asset.next_maintenance_date ?? ""} /></label>
+      <label className="text-sm"><span className="mb-1 block text-slate-600">Warranty expiry</span><input className="input w-full" type="date" name="warranty_expiry_date" defaultValue={asset.warranty_expiry_date ?? ""} /></label>
+      <label className="text-sm sm:col-span-2"><span className="mb-1 block text-slate-600">Maintenance notes</span><textarea className="input w-full" name="maintenance_notes" defaultValue={asset.maintenance_notes} /></label>
+      <div className="flex justify-end gap-2 sm:col-span-2"><button type="button" className="btn-secondary btn-sm" onClick={onClose}>Cancel</button><button className="btn-primary btn-sm" disabled={saving}>Save changes</button></div>
+    </form>
+  </div>;
+}
+
 export default function AssetsPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState<"active" | "trash">("active");
 
@@ -202,6 +259,7 @@ export default function AssetsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
+  const [editingAsset, setEditingAsset] = useState<Asset | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkStatus, setBulkStatus] = useState("MAINTENANCE");
   const [exporting, setExporting] = useState(false);
@@ -278,6 +336,18 @@ export default function AssetsPage() {
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create asset");
+    }
+  };
+
+  const handleUpdate = async (assetId: string, payload: Record<string, unknown>) => {
+    try {
+      const updated = await api.updateAsset(assetId, payload);
+      setEditingAsset(null);
+      setSelectedAsset(updated);
+      setNotice("Asset details updated.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update asset");
     }
   };
 
@@ -358,9 +428,14 @@ export default function AssetsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {tab === "active" && (
-            <button type="button" className="btn-secondary btn-sm" disabled={exporting} onClick={() => void handleExport()}>
-              {exporting ? "Exporting…" : "Export CSV"}
-            </button>
+            <>
+              <button type="button" className="btn-secondary btn-sm" onClick={() => navigate("/scan")}>Scan asset</button>
+              {canWrite && <button type="button" className="btn-secondary btn-sm" onClick={() => navigate("/assets/import")}>Bulk import</button>}
+              {selectedIds.length > 0 && <button type="button" className="btn-secondary btn-sm" onClick={() => navigate(`/labels?ids=${encodeURIComponent(selectedIds.join(","))}`)}>Print selected labels ({selectedIds.length})</button>}
+              <button type="button" className="btn-secondary btn-sm" disabled={exporting} onClick={() => void handleExport()}>
+                {exporting ? "Exporting…" : "Export CSV"}
+              </button>
+            </>
           )}
           {canWrite && tab === "active" && (
             <button type="button" className="btn-primary btn-sm" onClick={() => setShowForm((v) => !v)}>
@@ -665,7 +740,15 @@ export default function AssetsPage() {
       )}
 
       {selectedAsset && (
-        <AssetDetailDrawer asset={selectedAsset} onClose={() => setSelectedAsset(null)} />
+        <AssetDetailDrawer asset={selectedAsset} canEdit={canWrite} onEdit={() => setEditingAsset(selectedAsset)} onClose={() => setSelectedAsset(null)} />
+      )}
+      {editingAsset && (
+        <EditAssetModal
+          asset={editingAsset}
+          departments={departments}
+          onClose={() => setEditingAsset(null)}
+          onSave={(payload) => void handleUpdate(editingAsset.asset_id, payload)}
+        />
       )}
     </div>
   );
