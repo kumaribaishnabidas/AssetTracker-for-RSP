@@ -25,38 +25,13 @@ from .decorators import role_required
 from .forms import (AssetForm, AssetStatusUpdateForm, BulkAssetUploadForm, ConsumableForm,
                     EmployeeLoginForm, EmployeeProfileForm, EmployeeRegistrationForm,
                     ManualScanForm, OTPVerifyForm, TransferRequestForm)
-from .models import (Asset, AssetLog, Consumable, DailySeedLog, Department, EmployeeProfile,
+from .models import (Asset, AssetLog, Consumable, Department, EmployeeProfile,
                      LoginOTP, Notification, ScanLog, TransferRequest)
 from .utils import (asset_health_breakdown, budget_by_department_quarter, build_assets_from_rows,
                     export_assets_csv, export_assets_pdf, export_assets_xlsx,
-                    fail_to_maintain_trend, generate_sample_assets, generate_system_notifications,
+                    fail_to_maintain_trend, generate_system_notifications,
                     maintenance_accuracy_series, parse_bulk_upload, send_login_otp,
                     utilization_by_location, verify_login_otp)
-
-
-# ──────────────────── Sample-data seeding ────────────────────
-def _ensure_daily_seed():
-    """Seed a small batch of sample assets once per day, and a starter set on first launch.
-
-    Set DAILY_SEED_COUNT=0 in settings to disable this entirely for a real deployment.
-    Guarded by a unique daily log row so concurrent requests never double-seed.
-    """
-    today = timezone.now().date()
-    if DailySeedLog.objects.filter(date_seeded=today).exists():
-        return
-    with transaction.atomic():
-        _, created = DailySeedLog.objects.get_or_create(date_seeded=today, defaults={"count_added": 0})
-        if not created:
-            return  # another request already claimed today's seed run
-        count = getattr(settings, "DAILY_SEED_COUNT", 100)
-        if Asset.objects.count() == 0:
-            count = max(count, 50)  # first-run bootstrap
-        new_assets = generate_sample_assets(count)
-        Asset.objects.bulk_create(new_assets)
-        # bulk_create skips save(), so QR codes need generating individually
-        for a in Asset.objects.filter(asset_id__in=[x.asset_id for x in new_assets]):
-            a.generate_qr_code()
-        DailySeedLog.objects.filter(date_seeded=today).update(count_added=count)
 
 
 # ──────────────────── AUTH ────────────────────
@@ -351,7 +326,6 @@ def passkey_login_verify(request):
 # ──────────────────── DASHBOARD ────────────────────
 @login_required
 def dashboard(request):
-    _ensure_daily_seed()
     generate_system_notifications()
 
     total   = Asset.objects.count()
