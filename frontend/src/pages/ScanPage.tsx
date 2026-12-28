@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../services/api";
 
 interface DetectedCode { rawValue: string }
@@ -74,7 +75,7 @@ export default function ScanPage() {
   return <div className="mx-auto max-w-2xl space-y-5">
     <div><h1 className="text-2xl font-bold text-slate-900">Scan an asset</h1><p className="text-sm text-slate-500">Scan the asset QR code or enter its identifier to record a lookup.</p></div>
     {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
-    {status && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{status}</div>}
+    {status && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{status} <Link className="ml-2 font-semibold underline" to={`/assets?search=${encodeURIComponent(assetId)}`}>Open asset record</Link></div>}
     <section className="card space-y-3">
       <div className="flex flex-wrap gap-2"><button className="btn-primary btn-sm" disabled={!cameraAvailable} onClick={() => void startCamera()}>Start QR camera</button><button className="btn-secondary btn-sm" onClick={stopCamera}>Stop camera</button></div>
       {!cameraAvailable && <p className="text-xs text-slate-500">Native QR scanning is not supported in this browser. Manual lookup is available below.</p>}
