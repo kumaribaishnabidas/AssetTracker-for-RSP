@@ -1,5 +1,5 @@
 import json
-import random
+import secrets
 from datetime import timedelta
 
 from django.conf import settings
@@ -210,130 +210,142 @@ def register_view(request):
 
 
 
-# ──────────────────── Passkey sign-in (WebAuthn / ES256) ────────────────────
-# Verification lives in assets/webauthn_utils.py; see its docstring for scope limits.
+# ──────────────────── Passkey sign-in (WebAuthn) ────────────────────
 import base64
+
+from webauthn import (
+    base64url_to_bytes,
+    generate_authentication_options,
+    generate_registration_options,
+    options_to_json,
+    verify_authentication_response,
+    verify_registration_response,
+)
+from webauthn.helpers.structs import PublicKeyCredentialDescriptor
 
 
 def _b64url_encode(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
-def _b64url_decode(s: str) -> bytes:
-    padded = s + "=" * (-len(s) % 4)
-    return base64.urlsafe_b64decode(padded)
+def _webauthn_configuration():
+    return settings.WEBAUTHN_RP_ID, settings.WEBAUTHN_ORIGIN
 
 
 @login_required
 def passkey_register_options(request):
-    challenge = _b64url_encode(random.getrandbits(256).to_bytes(32, "big"))
-    request.session["passkey_reg_challenge"] = challenge
-    return JsonResponse({
-        "challenge": challenge,
-        "rp": {"name": "AssetTrack"},
-        "user": {
-            "id": _b64url_encode(str(request.user.id).encode()),
-            "name": request.user.username,
-            "displayName": request.user.get_full_name() or request.user.username,
-        },
-        "pubKeyCredParams": [{"type": "public-key", "alg": -7}],  # ES256 only
-        "authenticatorSelection": {"userVerification": "preferred"},
-        "timeout": 60000,
-    })
+    rp_id, _origin = _webauthn_configuration()
+    challenge = secrets.token_bytes(32)
+    options = generate_registration_options(
+        rp_id=rp_id,
+        rp_name="AssetTrack",
+        user_id=request.user.pk.to_bytes(8, "big"),
+        user_name=request.user.username,
+        user_display_name=request.user.get_full_name() or request.user.username,
+        challenge=challenge,
+    )
+    request.session["passkey_reg_challenge"] = _b64url_encode(challenge)
+    return HttpResponse(options_to_json(options), content_type="application/json")
 
 
 @login_required
 def passkey_register_verify(request):
     if request.method != "POST":
         return JsonResponse({"ok": False}, status=405)
-    from . import webauthn_utils as wa
-
-    data = json.loads(request.body or "{}")
     expected_challenge = request.session.get("passkey_reg_challenge")
     if not expected_challenge:
         return JsonResponse({"ok": False, "error": "No registration in progress. Please try again."}, status=400)
-
     try:
-        client_data_bytes = _b64url_decode(data["client_data_json"])
-        client_data = json.loads(client_data_bytes.decode("utf-8"))
-        if client_data.get("type") != "webauthn.create":
-            return JsonResponse({"ok": False, "error": "That didn't look like a passkey setup request. Please try again from your profile."}, status=400)
-        received_challenge = client_data.get("challenge", "").rstrip("=")
-        if received_challenge != expected_challenge.rstrip("="):
-            return JsonResponse({"ok": False, "error": "Your passkey request expired. Please try setting it up again."}, status=400)
-
-        attestation_object_bytes = _b64url_decode(data["attestation_object"])
-        credential_id_bytes, public_key_dict = wa.process_registration(attestation_object_bytes)
-    except KeyError:
-        return JsonResponse({"ok": False, "error": "We couldn't read the passkey response. Please try again."}, status=400)
+        data = json.loads(request.body or "{}")
+        rp_id, origin = _webauthn_configuration()
+        verification = verify_registration_response(
+            credential=data,
+            expected_challenge=base64url_to_bytes(expected_challenge),
+            expected_rp_id=rp_id,
+            expected_origin=origin,
+        )
+        profile, _ = EmployeeProfile.objects.get_or_create(
+            user=request.user,
+            defaults={"employee_id": request.user.username, "role": "VIEWER"},
+        )
+        profile.webauthn_credential_id = _b64url_encode(verification.credential_id)
+        profile.webauthn_public_key = _b64url_encode(verification.credential_public_key)
+        profile.webauthn_sign_count = verification.sign_count
+        profile.save(update_fields=[
+            "webauthn_credential_id", "webauthn_public_key", "webauthn_sign_count"
+        ])
+        request.session.pop("passkey_reg_challenge", None)
+        return JsonResponse({"ok": True})
     except Exception:
-        return JsonResponse({"ok": False, "error": "We couldn't verify your passkey on this device. Please try again or sign in with your password."}, status=400)
-
-    profile, _ = EmployeeProfile.objects.get_or_create(user=request.user, defaults={"employee_id": request.user.username, "role": "VIEWER"})
-    profile.webauthn_credential_id = _b64url_encode(credential_id_bytes)
-    profile.webauthn_public_key = json.dumps(public_key_dict)
-    profile.webauthn_sign_count = 0
-    profile.save()
-    request.session.pop("passkey_reg_challenge", None)
-    return JsonResponse({"ok": True})
+        return JsonResponse({
+            "ok": False,
+            "error": "We couldn't verify this passkey. Please try again or sign in with your password.",
+        }, status=400)
 
 
 def passkey_login_options(request):
-    """Step 1 of passkey sign-in: looks up the stored credential for the given Employee ID and
-    issues a fresh challenge, restricting the assertion to that one credential (allowCredentials),
-    which is broadly compatible with platform authenticators without needing discoverable
-    credentials support."""
+    """Issue a fresh challenge restricted to the credential belonging to this Employee ID."""
     employee_id = request.GET.get("employee_id", "").strip()
     profile = EmployeeProfile.objects.filter(employee_id__iexact=employee_id).exclude(
-        webauthn_credential_id__isnull=True).exclude(webauthn_credential_id="").first()
+        webauthn_credential_id__isnull=True
+    ).exclude(webauthn_credential_id="").first()
     if not profile:
-        return JsonResponse({"ok": False, "error": "No passkey is linked to this Employee ID yet. You can set one up from your profile after signing in with your password."}, status=404)
-
-    challenge = _b64url_encode(random.getrandbits(256).to_bytes(32, "big"))
-    request.session["passkey_login_challenge"] = challenge
-    request.session["passkey_login_employee_id"] = employee_id
-    return JsonResponse({
-        "ok": True,
-        "challenge": challenge,
-        "allowCredentials": [{"type": "public-key", "id": profile.webauthn_credential_id}],
-        "userVerification": "preferred",
-        "timeout": 60000,
-    })
+        return JsonResponse({
+            "ok": False,
+            "error": "No passkey is linked to this Employee ID yet. Sign in with your password and add one from your profile.",
+        }, status=404)
+    challenge = secrets.token_bytes(32)
+    rp_id, _origin = _webauthn_configuration()
+    options = generate_authentication_options(
+        rp_id=rp_id,
+        challenge=challenge,
+        allow_credentials=[
+            PublicKeyCredentialDescriptor(id=base64url_to_bytes(profile.webauthn_credential_id))
+        ],
+    )
+    request.session["passkey_login_challenge"] = _b64url_encode(challenge)
+    request.session["passkey_login_employee_id"] = profile.employee_id
+    payload = json.loads(options_to_json(options))
+    payload["ok"] = True
+    return JsonResponse(payload)
 
 
 def passkey_login_verify(request):
-    """Step 2: verifies the browser's signed assertion against the stored public key."""
     if request.method != "POST":
         return JsonResponse({"ok": False}, status=405)
-    from . import webauthn_utils as wa
-
     expected_challenge = request.session.get("passkey_login_challenge")
     employee_id = request.session.get("passkey_login_employee_id")
     if not expected_challenge or not employee_id:
         return JsonResponse({"ok": False, "error": "No passkey sign-in in progress. Please try again."}, status=400)
-
-    data = json.loads(request.body or "{}")
     try:
+        data = json.loads(request.body or "{}")
         profile = EmployeeProfile.objects.select_related("user").get(employee_id__iexact=employee_id)
-        public_key_dict = json.loads(profile.webauthn_public_key)
-        authenticator_data_bytes = _b64url_decode(data["authenticator_data"])
-        client_data_json_bytes = _b64url_decode(data["client_data_json"])
-        signature_bytes = _b64url_decode(data["signature"])
-    except (KeyError, EmployeeProfile.DoesNotExist, TypeError, ValueError):
-        return JsonResponse({"ok": False, "error": "We couldn't read your passkey response. Please try again or use your password."}, status=400)
-
-    ok, err = wa.verify_assertion(
-        public_key_dict, authenticator_data_bytes, client_data_json_bytes,
-        signature_bytes, expected_challenge,
-    )
-    if not ok:
-        return JsonResponse({"ok": False, "error": err}, status=401)
+        if not profile.webauthn_public_key or not profile.webauthn_credential_id:
+            raise ValueError("No usable passkey is registered.")
+        rp_id, origin = _webauthn_configuration()
+        verification = verify_authentication_response(
+            credential=data,
+            expected_challenge=base64url_to_bytes(expected_challenge),
+            expected_rp_id=rp_id,
+            expected_origin=origin,
+            credential_public_key=base64url_to_bytes(profile.webauthn_public_key),
+            credential_current_sign_count=profile.webauthn_sign_count,
+        )
+        if _b64url_encode(verification.credential_id) != profile.webauthn_credential_id:
+            raise ValueError("Credential does not belong to this account.")
+        profile.webauthn_sign_count = verification.new_sign_count
+        profile.save(update_fields=["webauthn_sign_count"])
+    except Exception:
+        return JsonResponse({
+            "ok": False,
+            "error": "We couldn't verify this passkey. Try again or sign in with your password.",
+        }, status=401)
 
     request.session.pop("passkey_login_challenge", None)
     request.session.pop("passkey_login_employee_id", None)
     login(request, profile.user, backend="assets.backends.EmployeeAuthBackend")
     return JsonResponse({"ok": True, "redirect": "/"})
-
+    
 
 # ──────────────────── DASHBOARD ────────────────────
 @login_required
