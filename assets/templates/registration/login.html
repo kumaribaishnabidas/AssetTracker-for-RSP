@@ -299,9 +299,16 @@ document.getElementById('passkey-btn').addEventListener('click', async () => {
     const resp = await fetch('/api/passkey/login-verify/', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
       body: JSON.stringify({
-        authenticator_data: bufToB64url(assertion.response.authenticatorData),
-        client_data_json: bufToB64url(assertion.response.clientDataJSON),
-        signature: bufToB64url(assertion.response.signature),
+        id: assertion.id,
+        rawId: bufToB64url(assertion.rawId),
+        type: assertion.type,
+        response: {
+          authenticatorData: bufToB64url(assertion.response.authenticatorData),
+          clientDataJSON: bufToB64url(assertion.response.clientDataJSON),
+          signature: bufToB64url(assertion.response.signature),
+          userHandle: assertion.response.userHandle ? bufToB64url(assertion.response.userHandle) : null,
+        },
+        clientExtensionResults: assertion.getClientExtensionResults ? assertion.getClientExtensionResults() : {},
       }),
     });
     const result = await resp.json();
