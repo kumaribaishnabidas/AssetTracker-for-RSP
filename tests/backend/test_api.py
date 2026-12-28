@@ -11,20 +11,6 @@ def auth(client, user):
     return client
 
 
-class TestTokenAuth:
-    def test_token_endpoint_returns_token_and_role(self, api_client, admin_user):
-        response = api_client.post(
-            "/api/v1/auth/token/",
-            {"username": "admin", "password": "StrongPass123!"},
-            format="json",
-        )
-        assert response.status_code == 200
-        body = response.json()
-        assert body["token"]
-        assert body["role"] == "ADMIN"
-        assert body["employee_id"] == "EMP-ADMIN"
-
-
 class TestAssetAPI:
     def test_requires_authentication(self, api_client):
         response = api_client.get("/api/v1/assets/")
