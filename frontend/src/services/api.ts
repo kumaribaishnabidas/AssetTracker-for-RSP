@@ -108,9 +108,14 @@ function buildAssetQuery(params: AssetQueryParams = {}): string {
 
 export const api = {
   login: (username: string, password: string) =>
-    request<AuthUser>("/auth/token/", {
+    request<{ otp_required: true; challenge: string; detail: string }>("/auth/token/", {
       method: "POST",
       body: JSON.stringify({ username, password }),
+    }),
+  verifyLoginOtp: (challenge: string, code: string) =>
+    request<AuthUser>("/auth/token/verify/", {
+      method: "POST",
+      body: JSON.stringify({ challenge, code }),
     }),
   stats: () => request<DashboardStats>("/dashboard/stats/"),
 
