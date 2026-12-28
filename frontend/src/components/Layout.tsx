@@ -22,6 +22,7 @@ export default function Layout() {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const visibleLinks = links.filter((link) => link.to !== "/assets/import" || user?.role === "ADMIN" || user?.role === "STAFF");
 
   useEffect(() => {
     let active = true;
@@ -81,7 +82,7 @@ export default function Layout() {
             </NavLink>
 
             <nav className="hidden items-center gap-1 md:flex">
-              {links.map((link) => (
+              {visibleLinks.map((link) => (
                 <NavLink
                   key={link.to}
                   to={link.to}
