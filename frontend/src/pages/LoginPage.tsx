@@ -146,6 +146,7 @@ export default function LoginPage() {
             </button>
           )}
           {passkeyMessage && <p className="text-center text-xs text-emerald-700" role="status">{passkeyMessage}</p>}
+<p className="text-right text-xs"><a href="/password-reset/" className="font-medium text-blue-700 hover:underline">Forgot password?</a></p>
           {challenge && (
             <button type="button" className="w-full text-sm font-medium text-blue-700 hover:underline" onClick={restartLogin}>
               Back to password sign-in
