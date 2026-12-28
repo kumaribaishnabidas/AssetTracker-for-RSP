@@ -352,6 +352,23 @@ class AssetLogViewSet(viewsets.ReadOnlyModelViewSet):
             qs = qs.filter(timestamp__date__lte=date_to)
         return qs
 
+    @action(detail=False, methods=["get"], url_path="export-csv")
+    def export_csv(self, request):
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="assettrack-activity.csv"'
+        writer = csv.writer(response)
+        writer.writerow(["Timestamp", "Asset ID", "Asset Name", "Action", "Remarks", "Performed By"])
+        for log in self.get_queryset().iterator(chunk_size=500):
+            writer.writerow([
+                log.timestamp.isoformat(),
+                _csv_safe(log.asset.asset_id),
+                _csv_safe(log.asset.name),
+                _csv_safe(log.get_action_display()),
+                _csv_safe(log.remarks),
+                _csv_safe(log.performed_by.get_full_name() if log.performed_by else "System"),
+            ])
+        return response
+
 
 # ── Departments ─────────────────────────────────────────────────────────────
 class DepartmentViewSet(BaseModelViewSet):
