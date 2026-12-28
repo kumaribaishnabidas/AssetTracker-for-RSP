@@ -9,6 +9,8 @@ from .api_views import (
     CustomAuthToken,
     VerifyAuthTokenOTP,
     DashboardStatsView,
+    MaintenanceOverviewView,
+    ReportsOverviewView,
     DepartmentViewSet,
     EmployeeProfileViewSet,
     NotificationViewSet,
@@ -29,6 +31,8 @@ urlpatterns = [
     path("auth/token/", CustomAuthToken.as_view(), name="api-token-auth"),
     path("auth/token/verify/", VerifyAuthTokenOTP.as_view(), name="api-token-verify"),
     path("dashboard/stats/", DashboardStatsView.as_view(), name="api-dashboard-stats"),
+    path("maintenance/overview/", MaintenanceOverviewView.as_view(), name="api-maintenance-overview"),
+    path("reports/overview/", ReportsOverviewView.as_view(), name="api-reports-overview"),
     path("realtime/events/", RealtimeEventsView.as_view(), name="api-realtime-events"),
     path("", include(router.urls)),
 ]
