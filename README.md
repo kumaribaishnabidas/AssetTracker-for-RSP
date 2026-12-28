@@ -96,18 +96,106 @@ Both are optional and can be ignored entirely if your team prefers passwords and
 ## Project layout
 
 ```text
-asset_management/   Django project settings and root URLs
+asset_management/   Django settings, root URLs, Celery app
 assets/
   models.py         Data models (assets, departments, transfers, consumables, logs, OTPs)
-  views.py          Pages and JSON endpoints
+  views.py          Server-rendered pages, auth, OTP, passkeys
+  api_views.py      DRF ViewSets, token auth, dashboard stats, SSE realtime endpoint
+  api_urls.py       Versioned REST routes mounted at /api/v1/
+  serializers.py    DRF serializers and validation
   forms.py          Form definitions and validation
-  utils.py          Charts, exports, QR/PDF generation, bulk import helpers
+  utils.py          Charts, exports, QR/PDF generation, bulk import, OTP helpers
+  tasks.py          Celery tasks (notifications, maintenance/warranty checks, digest email)
   webauthn_utils.py ES256 passkey verification
   templates/        Dashboard, app pages, and authentication screens
-  static/assets/img/Brand artwork
-  management/commands/seed_assets.py   Optional CLI demo seeding
-requirements.txt    Python dependencies
-.env.example        Configuration template
+frontend/           React 19 + TypeScript + Vite + Tailwind single-page app
+tests/              Pytest suite (auth, OTP, REST API, workflows, realtime)
+Dockerfile          Multi-stage build (React build + Django/Gunicorn)
+docker-compose.yml  Web + PostgreSQL + Redis + Celery worker + Celery beat
+render.yaml         One-click Render blueprint (web service + PostgreSQL)
+```
+
+---
+
+## REST API (`/api/v1/`)
+
+Authentication supports DRF tokens (`POST /api/v1/auth/token/` with `username`/`password`) as well
+as session and basic auth. Role rules: `VIEWER` reads; `STAFF` creates/updates; `ADMIN` also
+deletes and resolves transfers (asset deletion is a soft delete to the recycle bin).
+
+| Endpoint | Methods | Notes |
+| --- | --- | --- |
+| `/api/v1/auth/token/` | POST | Exchange credentials for a token |
+| `/api/v1/assets/` | GET, POST | Search `?search=`, filter `?status=`, `?category=`, `?department=` |
+| `/api/v1/assets/{asset_id}/` | GET, PATCH, PUT, DELETE | Updates write audit logs atomically |
+| `/api/v1/asset-logs/` | GET | Audit trail, filter `?asset=` |
+| `/api/v1/departments/` | GET, POST, PUT, PATCH, DELETE | ADMIN write |
+| `/api/v1/employees/` | GET | Staff/Admin see all; others see themselves |
+| `/api/v1/transfer-requests/` | GET, POST | Create captures `from_department` and `requested_by` |
+| `/api/v1/transfer-requests/{id}/approve/` | POST | ADMIN only; atomic department move + log + notification |
+| `/api/v1/transfer-requests/{id}/reject/` | POST | ADMIN only; accepts `rejection_reason` |
+| `/api/v1/consumables/` | GET, POST, PATCH, DELETE | `?low_stock=1` filters low stock |
+| `/api/v1/consumables/{id}/adjust/` | POST | `{ "delta": -2 }`, quantity can never go negative |
+| `/api/v1/notifications/` | GET | Broadcast + addressed to current user |
+| `/api/v1/notifications/{id}/read/` | POST | Mark as read |
+| `/api/v1/dashboard/stats/` | GET | Counts, value, overdue, warranty, low stock |
+| `/api/v1/realtime/events/` | GET | Server-Sent Events stream; `?once=1` returns one JSON snapshot |
+
+Interactive docs: **`/api/docs/`** (OpenAPI schema at `/api/schema/`).
+
+### Realtime
+
+`/api/v1/realtime/events/` streams `text/event-stream` `snapshot` events with live counts, recent
+activity and unread notifications (heartbeat every 5s, reconnects after ~5 min). The React dashboard
+consumes it with `fetch()` streaming so the `Token` header is sent, and falls back to 30-second
+polling of `?once=1`.
+
+### React frontend (`/app/`)
+
+The React app lives in `frontend/` and is served by Django at **`/app/`** after `npm run build`
+(assets under `/static/`). For local development:
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173, proxies /api and /media to :8000
+```
+
+---
+
+## Email & login OTP
+
+Login uses optional email 2FA (`ASSETTRACK_ENABLE_2FA_OTP=True`). With the default console backend
+the 6-digit code is printed in the server terminal and (when `ASSETTRACK_HIDE_DEMO_OTP=False`)
+shown on screen. For real inbox delivery set in `.env`:
+
+```env
+DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+DJANGO_EMAIL_HOST=smtp.gmail.com
+DJANGO_EMAIL_PORT=587
+DJANGO_EMAIL_HOST_USER=your-email@gmail.com
+DJANGO_EMAIL_HOST_PASSWORD=your-16-char-gmail-app-password
+DJANGO_EMAIL_USE_TLS=True
+DJANGO_DEFAULT_FROM_EMAIL=AssetTrack <your-email@gmail.com>
+ASSETTRACK_HIDE_DEMO_OTP=True
+```
+
+Codes are hashed, expire after 5 minutes, allow 5 attempts, and requests are rate-limited to 3 per
+hour per user. Login attempts are throttled (10 failures per 15 minutes per IP + employee ID).
+Face sign-in is disabled when `DEBUG=False` unless `ASSETTRACK_ALLOW_FACE_LOGIN=True`.
+
+---
+
+## Background jobs (Celery + Redis)
+
+`assets/tasks.py` defines `generate_notifications_task`, `check_maintenance_task`,
+`check_warranty_task`, `send_notification_email`, `send_maintenance_digest_task`, scheduled by
+Celery Beat (`CELERY_BEAT_SCHEDULE`). Set `CELERY_TASK_ALWAYS_EAGER=True` to run tasks without a
+Redis server (used on single-service hosting). With Redis:
+
+```bash
+celery -A asset_management worker -l info
+celery -A asset_management beat -l info
 ```
 
 ---
@@ -116,8 +204,34 @@ requirements.txt    Python dependencies
 
 ```bash
 python manage.py check
-python manage.py test
+python -m pytest
+ruff check assets asset_management tests
 ```
+
+Frontend type-check + production build:
+
+```bash
+cd frontend
+npm run build
+```
+
+CI runs Ruff, Django checks, Pytest and the frontend build on every push (`.github/workflows/ci.yml`).
+
+---
+
+## Docker & deployment
+
+```bash
+docker compose up --build
+```
+
+Starts PostgreSQL, Redis, the Gunicorn web service (with React built into the image), a Celery
+worker and Celery Beat. Open `http://localhost:8000/` (Django UI) and `http://localhost:8000/app/`
+(React SPA).
+
+To publish on Render: create a new Blueprint from this repository (`render.yaml` provisions a free
+PostgreSQL database and a Docker web service) and fill in the SMTP values in the service's
+environment settings. `DATABASE_URL` and `RENDER_EXTERNAL_HOSTNAME` are detected automatically.
 
 ## Getting help
 

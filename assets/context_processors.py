@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.utils import timezone
 
 
@@ -18,7 +20,7 @@ def notifications(request):
     overdue_qs = Asset.objects.filter(next_maintenance_date__lt=today).exclude(status="RETIRED")
     warranty_qs = Asset.objects.filter(
         warranty_expiry_date__gte=today,
-        warranty_expiry_date__lte=today + timezone.timedelta(days=30),
+        warranty_expiry_date__lte=today + timedelta(days=30),
     ).exclude(status="RETIRED")
 
     notif_items = []

@@ -11,7 +11,7 @@ from django.contrib.auth.models import User
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
-from django.http import HttpResponse, JsonResponse
+from django.http import FileResponse, HttpResponse, JsonResponse
 from rest_framework.response import Response
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -59,6 +59,27 @@ def _ensure_daily_seed():
 
 
 # ──────────────────── AUTH ────────────────────
+def _login_throttled(request, key):
+    """Simple cache-backed brute-force throttle: max 10 failed attempts per 15 minutes."""
+    from django.core.cache import cache
+    cache_key = f"login_attempts_{key}"
+    attempts = cache.get(cache_key, 0)
+    if attempts >= 10:
+        return True, cache_key
+    return False, cache_key
+
+
+def _record_login_failure(cache_key):
+    from django.core.cache import cache
+    attempts = cache.get(cache_key, 0)
+    cache.set(cache_key, attempts + 1, 900)
+
+
+def _clear_login_failures(cache_key):
+    from django.core.cache import cache
+    cache.delete(cache_key)
+
+
 def login_view(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
@@ -68,28 +89,40 @@ def login_view(request):
         form = EmployeeLoginForm(request.POST)
         if form.is_valid():
             cd = form.cleaned_data
-            user = authenticate(request,
-                                employee_id=cd["employee_id"],
-                                email=cd["email"],
-                                password=cd["password"])
-            if user:
-                if getattr(settings, "ENABLE_2FA_OTP", False) and user.email:
-                    request.session["otp_pending_user_id"] = user.id
-                    request.session["otp_remember_me"] = bool(cd.get("remember_me"))
-                    demo_code = send_login_otp(user)
-                    if getattr(settings, "DEMO_OTP_DISPLAY", False):
-                        messages.info(request, f"We sent a 6-digit sign-in code to your email. Since email is in console mode, your code is {demo_code}.")
-                    else:
-                        messages.info(request, "We sent a 6-digit sign-in code to your email. Enter it below to finish signing in.")
-                    return redirect("otp_verify")
-                login(request, user, backend="assets.backends.EmployeeAuthBackend")
-                if cd.get("remember_me"):
-                    request.session.set_expiry(getattr(settings, "REMEMBER_ME_SESSION_SECONDS", 100*24*60*60))
-                else:
-                    request.session.set_expiry(0)  # expires when the browser closes
-                return redirect("dashboard")
+            throttle_key = f"{request.META.get('REMOTE_ADDR', 'unknown')}:{cd['employee_id'].lower()}"
+            locked, cache_key = _login_throttled(request, throttle_key)
+            if locked:
+                error = "Too many failed sign-in attempts. Please wait 15 minutes before trying again."
             else:
-                error = "We couldn't match those details. Please check your Employee ID, email and password, then try again."
+                user = authenticate(request,
+                                    employee_id=cd["employee_id"],
+                                    email=cd["email"],
+                                    password=cd["password"])
+                if user:
+                    _clear_login_failures(cache_key)
+                    if getattr(settings, "ENABLE_2FA_OTP", False) and user.email:
+                        request.session["otp_pending_user_id"] = user.id
+                        request.session["otp_remember_me"] = bool(cd.get("remember_me"))
+                        try:
+                            demo_code = send_login_otp(user)
+                        except Exception:
+                            error = "We couldn't send your sign-in code right now. Please try again in a little while."
+                        else:
+                            if getattr(settings, "DEMO_OTP_DISPLAY", False):
+                                messages.info(request, f"We sent a 6-digit sign-in code to your email. Since email is in console mode, your code is {demo_code}.")
+                            else:
+                                messages.info(request, "We sent a 6-digit sign-in code to your email. Enter it below to finish signing in.")
+                            return redirect("otp_verify")
+                    else:
+                        login(request, user, backend="assets.backends.EmployeeAuthBackend")
+                        if cd.get("remember_me"):
+                            request.session.set_expiry(getattr(settings, "REMEMBER_ME_SESSION_SECONDS", 100*24*60*60))
+                        else:
+                            request.session.set_expiry(0)  # expires when the browser closes
+                        return redirect("dashboard")
+                else:
+                    _record_login_failure(cache_key)
+                    error = "We couldn't match those details. Please check your Employee ID, email and password, then try again."
     return render(request, "registration/login.html", {"form": form, "error": error})
 
 
@@ -128,11 +161,15 @@ def otp_resend_view(request):
     if user_id:
         user = User.objects.filter(id=user_id).first()
         if user:
-            demo_code = send_login_otp(user)
-            if getattr(settings, "DEMO_OTP_DISPLAY", False):
-                messages.info(request, f"A fresh code is on its way. Since email is in console mode, your new code is {demo_code}.")
+            try:
+                demo_code = send_login_otp(user)
+            except Exception:
+                messages.error(request, "Too many code requests. Please wait a while before trying again.")
             else:
-                messages.info(request, "A fresh code is on its way. Check your inbox and enter it below.")
+                if getattr(settings, "DEMO_OTP_DISPLAY", False):
+                    messages.info(request, f"A fresh code is on its way. Since email is in console mode, your new code is {demo_code}.")
+                else:
+                    messages.info(request, "A fresh code is on its way. Check your inbox and enter it below.")
     return redirect("otp_verify")
 
 
@@ -330,6 +367,8 @@ def face_enroll(request):
 
 
 def face_login_verify(request):
+    if not getattr(settings, "ALLOW_FACE_LOGIN", False):
+        return JsonResponse({"ok": False, "error": "Face sign-in is disabled."}, status=403)
     if request.method != "POST":
         return JsonResponse({"ok": False}, status=405)
     data = json.loads(request.body or "{}")
@@ -566,32 +605,46 @@ def department_summary(request):
 # ──────────────────── ASSET DETAIL + UPDATE ────────────────────
 @login_required
 def asset_detail(request, asset_id):
-    asset = get_object_or_404(Asset, asset_id=asset_id)
+    asset = get_object_or_404(Asset.objects.select_related("department"), asset_id=asset_id)
     if request.method == "POST":
+        role = "ADMIN" if request.user.is_superuser else getattr(getattr(request.user, "profile", None), "role", None)
+        if role not in {"ADMIN", "STAFF"}:
+            messages.error(request, "You do not have permission to update assets.")
+            return redirect("asset_detail", asset_id=asset.asset_id)
         form = AssetStatusUpdateForm(request.POST, instance=asset)
         if form.is_valid():
-            old_status = asset.status
-            old_dept   = asset.department_id
-            remarks    = form.cleaned_data.get("remarks","")
-            updated    = form.save()
-            if updated.status != old_status:
-                AssetLog.objects.create(asset=updated, action="STATUS_CHANGE",
-                    remarks=remarks or f"Status → {updated.get_status_display()}",
-                    performed_by=request.user)
-            if updated.department_id != old_dept:
-                AssetLog.objects.create(asset=updated, action="DEPARTMENT_TRANSFER",
-                    remarks=remarks or f"Transferred to {updated.department}",
-                    performed_by=request.user)
-            if updated.next_maintenance_date:
-                AssetLog.objects.create(asset=updated, action="MAINTENANCE_SCHEDULED",
-                    remarks=f"Next maintenance: {updated.next_maintenance_date}",
-                    performed_by=request.user)
+            with transaction.atomic():
+                locked = Asset.objects.select_for_update().get(pk=asset.pk)
+                form.instance = locked
+                old_status = locked.status
+                old_dept   = locked.department_id
+                old_location = locked.location
+                old_next = locked.next_maintenance_date
+                remarks    = form.cleaned_data.get("remarks","")
+                updated    = form.save()
+                if updated.status != old_status:
+                    AssetLog.objects.create(asset=updated, action="STATUS_CHANGE",
+                        remarks=remarks or f"Status → {updated.get_status_display()}",
+                        performed_by=request.user)
+                if updated.department_id != old_dept:
+                    AssetLog.objects.create(asset=updated, action="DEPARTMENT_TRANSFER",
+                        remarks=remarks or f"Transferred to {updated.department}",
+                        performed_by=request.user)
+                if updated.location != old_location:
+                    AssetLog.objects.create(asset=updated, action="LOCATION_CHANGE",
+                        remarks=remarks or f"Location → {updated.location}",
+                        performed_by=request.user)
+                if updated.next_maintenance_date and updated.next_maintenance_date != old_next:
+                    AssetLog.objects.create(asset=updated, action="MAINTENANCE_SCHEDULED",
+                        remarks=f"Next maintenance: {updated.next_maintenance_date}",
+                        performed_by=request.user)
             messages.success(request, "Saved. The asset record now reflects your changes.")
             return redirect("asset_detail", asset_id=asset.asset_id)
     else:
         form = AssetStatusUpdateForm(instance=asset)
     logs = asset.logs.select_related("performed_by")
-    return render(request, "assets/asset_detail.html", {"asset":asset,"form":form,"logs":logs})
+    can_edit = request.user.is_superuser or getattr(getattr(request.user, "profile", None), "role", None) in {"ADMIN", "STAFF"}
+    return render(request, "assets/asset_detail.html", {"asset":asset,"form":form,"logs":logs,"can_edit":can_edit})
 
 
 # ──────────────────── QR SCANNER (full-screen, beep, manual fallback, history) ────────────────────
@@ -704,28 +757,50 @@ def transfer_request_create(request, asset_id):
 @login_required
 @role_required("ADMIN")
 def transfer_request_resolve(request, pk):
-    tr = get_object_or_404(TransferRequest, pk=pk)
+    tr = get_object_or_404(TransferRequest.objects.select_related("asset", "to_department"), pk=pk)
     if request.method == "POST":
         action = request.POST.get("action")
-        if action == "approve":
-            tr.status      = "APPROVED"
-            tr.resolved_at = timezone.now()
-            tr.resolved_by = request.user
-            tr.save()
-            asset = tr.asset
-            asset.department = tr.to_department
-            asset.status     = "TRANSFERRED"
-            asset.save()
-            AssetLog.objects.create(asset=asset, action="DEPARTMENT_TRANSFER",
-                remarks=f"Transfer approved → {tr.to_department}", performed_by=request.user)
-            messages.success(request, "Transfer approved — the asset now belongs to its new department.")
-        elif action == "reject":
-            tr.status           = "REJECTED"
-            tr.resolved_at      = timezone.now()
-            tr.resolved_by      = request.user
-            tr.rejection_reason = request.POST.get("rejection_reason","")
-            tr.save()
-            messages.info(request, "Transfer request declined. The asset stays where it is.")
+        with transaction.atomic():
+            tr = TransferRequest.objects.select_for_update().select_related("asset", "to_department").get(pk=pk)
+            if tr.status != "PENDING":
+                messages.error(request, f"This request has already been {tr.status.lower()}.")
+                return redirect("transfer_list")
+            if action == "approve":
+                tr.status      = "APPROVED"
+                tr.resolved_at = timezone.now()
+                tr.resolved_by = request.user
+                tr.save()
+                asset = tr.asset
+                old_dept = asset.department
+                asset.department = tr.to_department
+                asset.save(update_fields=["department", "updated_at"])
+                AssetLog.objects.create(asset=asset, action="DEPARTMENT_TRANSFER",
+                    remarks=f"Transfer approved: {old_dept} → {tr.to_department}", performed_by=request.user)
+                Notification.objects.create(
+                    recipient=tr.requested_by,
+                    category="SYSTEM",
+                    title="Transfer approved",
+                    message=f"{asset.name} ({asset.asset_id}) moved to {tr.to_department}.",
+                    asset=asset,
+                    dedupe_key=f"transfer-approved-{tr.pk}",
+                )
+                messages.success(request, "Transfer approved — the asset now belongs to its new department.")
+            elif action == "reject":
+                tr.status           = "REJECTED"
+                tr.resolved_at      = timezone.now()
+                tr.resolved_by      = request.user
+                tr.rejection_reason = request.POST.get("rejection_reason","")
+                tr.save()
+                if tr.requested_by:
+                    Notification.objects.create(
+                        recipient=tr.requested_by,
+                        category="SYSTEM",
+                        title="Transfer rejected",
+                        message=f"Transfer of {tr.asset.name} ({tr.asset.asset_id}) to {tr.to_department} was rejected.",
+                        asset=tr.asset,
+                        dedupe_key=f"transfer-rejected-{tr.pk}",
+                    )
+                messages.info(request, "Transfer request declined. The asset stays where it is.")
         return redirect("transfer_list")
     return render(request, "assets/transfer_resolve.html", {"tr":tr})
 
@@ -942,75 +1017,13 @@ def asset_restore(request, asset_id):
     return redirect("recycle_bin")
 
 
-# ── DRF ViewSets ────────────────────────────────────────────────────────
-from rest_framework import viewsets
-from rest_framework.authtoken.views import ObtainAuthToken
-from rest_framework.authtoken.models import Token
-
-
-class AssetViewSet(viewsets.ModelViewSet):
-    """DRV API endpoint for assets."""
-    queryset = Asset.objects.all()
-    serializer_class = AssetSerializer
-    permission_classes = []
-    # Permissions will be enforced per-action or via DRF's permission classes
-
-
-class AssetLogViewSet(viewsets.ReadOnlyModelViewSet):
-    """DRF API endpoint for asset audit logs (read-only)."""
-    queryset = AssetLog.objects.all().select_related("asset", "performed_by")
-    serializer_class = AssetLogSerializer
-    permission_classes = []
-
-
-class DepartmentViewSet(viewsets.ModelViewSet):
-    """DRF API endpoint for departments."""
-    queryset = Department.objects.all()
-    serializer_class = DepartmentSerializer
-    permission_classes = []
-
-
-class EmployeeProfileViewSet(viewsets.ReadOnlyModelViewSet):
-    """DRF API endpoint for employee profiles."""
-    queryset = EmployeeProfile.objects.select_related("user")
-    serializer_class = EmployeeProfileSerializer
-    permission_classes = []
-
-
-class TransferRequestViewSet(viewsets.ModelViewSet):
-    """DRF API endpoint for transfer requests."""
-    queryset = TransferRequest.objects.select_related(
-        "asset", "from_department", "to_department", "requested_by"
-    )
-    serializer_class = TransferRequestSerializer
-    permission_classes = []
-
-
-class ConsumableViewSet(viewsets.ModelViewSet):
-    """DRF API endpoint for consumables."""
-    queryset = Consumable.objects.all()
-    serializer_class = ConsumableSerializer
-    permission_classes = []
-
-
-class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
-    """DRF API endpoint for in-app notifications."""
-    queryset = Notification.objects.select_related("asset", "consumable")
-    serializer_class = NotificationSerializer
-    permission_classes = []
-
-
-class CustomAuthToken(ObtainAuthToken):
-    """Obtain an auth token for the logged-in user."""
-    def post(self, request, *args, **kwargs):
-        serializer = self.serializer_class(data=request.data,
-                                          context={"request": request})
-        serializer.is_valid(raise_exception=True)
-        user = serializer.validated_data["user"]
-        token, created = Token.objects.get_or_create(user=user)
-        return Response({
-            "token": token.key,
-            "user_id": user.pk,
-            "email": user.email,
-            "employee_id": user.profile.employee_id,
-        })
+# ──────────────────── React SPA shell (/app/) ────────────────────
+def frontend_app(request, *args, **kwargs):
+    """Serve the built React single-page application shell (client-side routing under /app/)."""
+    index = settings.BASE_DIR / "frontend" / "dist" / "index.html"
+    if not index.exists():
+        return HttpResponse(
+            "Frontend has not been built yet. Run npm install and npm run build inside frontend/.",
+            status=404,
+        )
+    return FileResponse(open(index, "rb"), content_type="text/html")

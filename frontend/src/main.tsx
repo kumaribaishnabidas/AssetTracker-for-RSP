@@ -1,1 +1,16 @@
-import React from  react; import ReactDOM from react-dom/client; import App from ./App; import ./index.css; const root = ReactDOM.createRoot(document.getElementById(root) as HTMLElement); root.render(<React.StrictMode><App /></React.StrictMode>);
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter } from "react-router-dom";
+import App from "./App";
+import { AuthProvider } from "./auth";
+import "./index.css";
+
+createRoot(document.getElementById("root") as HTMLElement).render(
+  <StrictMode>
+    <BrowserRouter basename="/app">
+      <AuthProvider>
+        <App />
+      </AuthProvider>
+    </BrowserRouter>
+  </StrictMode>,
+);

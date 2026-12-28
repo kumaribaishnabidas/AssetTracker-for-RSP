@@ -115,7 +115,7 @@ def parse_auth_data(auth_data: bytes) -> ParsedAuthData:
     credential_id = None
     public_key_cose = None
     if flags & 0x40:  # attested credential data present (registration only)
-        aaguid = auth_data[37:53]
+        _aaguid = auth_data[37:53]
         cred_id_len = struct.unpack(">H", auth_data[53:55])[0]
         credential_id = auth_data[55:55 + cred_id_len]
         remaining = auth_data[55 + cred_id_len:]
@@ -133,7 +133,7 @@ def cose_key_to_ec_public_key(cose_key: dict):
     crv = cose_key.get(-1)  # 1  = P-256
     x_bytes = cose_key.get(-2)
     y_bytes = cose_key.get(-3)
-    if kty != 2 or crv != 1:
+    if kty != 2 or crv != 1 or alg != -7:
         raise ValueError("Only EC2 / P-256 (ES256) passkeys are supported by this minimal implementation.")
     x = int.from_bytes(x_bytes, "big")
     y = int.from_bytes(y_bytes, "big")

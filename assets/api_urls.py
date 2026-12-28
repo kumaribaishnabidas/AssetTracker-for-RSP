@@ -1,0 +1,32 @@
+"""Versioned REST API routes (`/api/v1/`)."""
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
+
+from .api_views import (
+    AssetLogViewSet,
+    AssetViewSet,
+    ConsumableViewSet,
+    CustomAuthToken,
+    DashboardStatsView,
+    DepartmentViewSet,
+    EmployeeProfileViewSet,
+    NotificationViewSet,
+    RealtimeEventsView,
+    TransferRequestViewSet,
+)
+
+router = DefaultRouter()
+router.register(r"assets", AssetViewSet, basename="api-asset")
+router.register(r"asset-logs", AssetLogViewSet, basename="api-asset-log")
+router.register(r"departments", DepartmentViewSet, basename="api-department")
+router.register(r"employees", EmployeeProfileViewSet, basename="api-employee")
+router.register(r"transfer-requests", TransferRequestViewSet, basename="api-transfer-request")
+router.register(r"consumables", ConsumableViewSet, basename="api-consumable")
+router.register(r"notifications", NotificationViewSet, basename="api-notification")
+
+urlpatterns = [
+    path("auth/token/", CustomAuthToken.as_view(), name="api-token-auth"),
+    path("dashboard/stats/", DashboardStatsView.as_view(), name="api-dashboard-stats"),
+    path("realtime/events/", RealtimeEventsView.as_view(), name="api-realtime-events"),
+    path("", include(router.urls)),
+]

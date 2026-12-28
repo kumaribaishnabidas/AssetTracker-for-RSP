@@ -50,7 +50,6 @@ def export_assets_pdf(queryset, response=None):
                             leftMargin=15*mm, rightMargin=15*mm,
                             topMargin=15*mm, bottomMargin=15*mm)
 
-    styles  = getSampleStyleSheet()
     story   = []
 
     # ── Header: app name + tagline only, logo in the top-right corner ──

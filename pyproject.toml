@@ -1,0 +1,22 @@
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+exclude = [
+    ".git",
+    ".venv",
+    "venv",
+    "frontend",
+    "node_modules",
+    "staticfiles",
+    "media",
+    "assets/migrations",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E501", "F403", "F405", "E402", "F401"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "asset_management.settings"
+python_files = "test_*.py"
+testpaths = ["tests"]

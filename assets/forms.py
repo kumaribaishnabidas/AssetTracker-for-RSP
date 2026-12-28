@@ -106,6 +106,15 @@ class AssetForm(forms.ModelForm):
             "maintenance_notes":    forms.Textarea(attrs={"class":"form-control","rows":2,"placeholder":"Anything the next person should know? (optional)"}),
         }
 
+    def clean_name(self):
+        name = self.cleaned_data["name"].strip()
+        qs = Asset.objects.filter(name__iexact=name)
+        if self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError("An active asset with this name already exists. Add a distinguishing detail (e.g. room or serial).")
+        return name
+
 
 class AssetStatusUpdateForm(forms.ModelForm):
     remarks = forms.CharField(

@@ -32,8 +32,17 @@ def env_list(name: str, default: str = "") -> list[str]:
 # Always set DJANGO_SECRET_KEY in production.
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY") or "django-insecure-dev-only-change-me-in-production"
 DEBUG = env_bool("DJANGO_DEBUG", True)
-ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+
+# Render (and similar PaaS hosts) expose the public hostname via env var.
+RENDER_EXTERNAL_HOSTNAME = os.getenv("RENDER_EXTERNAL_HOSTNAME")
+if RENDER_EXTERNAL_HOSTNAME:
+    if RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+    render_origin = f"https://{RENDER_EXTERNAL_HOSTNAME}"
+    if render_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(render_origin)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -43,6 +52,8 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "rest_framework.authtoken",
+    "drf_spectacular",
     "corsheaders",
     "assets",
 ]
@@ -57,6 +68,9 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+if not DEBUG:
+    # Serve collected static files (Django admin, DRF docs) without a separate web server.
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
 
 ROOT_URLCONF = "asset_management.urls"
 WSGI_APPLICATION = "asset_management.wsgi.application"
@@ -77,12 +91,41 @@ TEMPLATES = [
     },
 ]
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("DJANGO_DB_NAME") or str(BASE_DIR / "db.sqlite3"),
+# SQLite by default (works out of the box). Set DB_ENGINE=postgresql or DATABASE_URL in production.
+if os.getenv("DATABASE_URL"):
+    from urllib.parse import urlparse
+
+    _db = urlparse(os.getenv("DATABASE_URL", ""))
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": _db.path.lstrip("/"),
+            "USER": _db.username or "",
+            "PASSWORD": _db.password or "",
+            "HOST": _db.hostname or "localhost",
+            "PORT": str(_db.port or 5432),
+            "CONN_MAX_AGE": 60,
+        }
     }
-}
+elif os.getenv("DB_ENGINE", "sqlite").strip().lower() in {"postgres", "postgresql"}:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.getenv("DB_NAME", "assettrack"),
+            "USER": os.getenv("DB_USER", "postgres"),
+            "PASSWORD": os.getenv("DB_PASSWORD", ""),
+            "HOST": os.getenv("DB_HOST", "localhost"),
+            "PORT": os.getenv("DB_PORT", "5432"),
+            "CONN_MAX_AGE": 60,
+        }
+    }
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": os.getenv("DJANGO_DB_NAME") or str(BASE_DIR / "db.sqlite3"),
+        }
+    }
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -109,8 +152,20 @@ LOGOUT_REDIRECT_URL = "login"
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+FRONTEND_DIST = BASE_DIR / "frontend" / "dist"
+STATICFILES_DIRS = [FRONTEND_DIST] if FRONTEND_DIST.exists() else []
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": (
+            "django.contrib.staticfiles.storage.StaticFilesStorage"
+            if DEBUG
+            else "whitenoise.storage.CompressedManifestStaticFilesStorage"
+        )
+    },
+}
 
 # ── Security hardening ──────────────────────────────────────────────────────
 # In production (DEBUG=False), browsers are told to use HTTPS and to avoid
@@ -132,15 +187,18 @@ SITE_BASE_URL = os.getenv("ASSETTRACK_SITE_BASE_URL", "http://localhost:8000").r
 # Email delivery. Console backend prints messages to the terminal for local setup;
 # configure SMTP when you want reset links and login codes delivered to real inboxes.
 EMAIL_BACKEND = os.getenv("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
-EMAIL_HOST = os.getenv("DJANGO_EMAIL_HOST", "smtp.example.com")
+EMAIL_HOST = os.getenv("DJANGO_EMAIL_HOST", "")
 EMAIL_PORT = int(os.getenv("DJANGO_EMAIL_PORT", "587"))
-EMAIL_HOST_USER = os.getenv("DJANGO_EMAIL_HOST_USER", "assettrack@example.com")
+EMAIL_HOST_USER = os.getenv("DJANGO_EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("DJANGO_EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("DJANGO_EMAIL_USE_TLS", True)
-DEFAULT_FROM_EMAIL = os.getenv("DJANGO_DEFAULT_FROM_EMAIL", "AssetTrack <no-reply@example.com>")
+DEFAULT_FROM_EMAIL = os.getenv("DJANGO_DEFAULT_FROM_EMAIL", "AssetTrack <no-reply@assettrack.local>")
 
 # Show the generated 6-digit code on screen only while using the console backend.
 DEMO_OTP_DISPLAY = EMAIL_BACKEND.endswith("console.EmailBackend") and not env_bool("ASSETTRACK_HIDE_DEMO_OTP", False)
+
+# Face-descriptor sign-in is a convenience feature and is disabled by default in production.
+ALLOW_FACE_LOGIN = env_bool("ASSETTRACK_ALLOW_FACE_LOGIN", DEBUG)
 
 # Optional email-based second factor at login.
 ENABLE_2FA_OTP = env_bool("ASSETTRACK_ENABLE_2FA_OTP", True)
@@ -160,18 +218,78 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
     "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.TokenAuthentication",
         "rest_framework.authentication.SessionAuthentication",
         "rest_framework.authentication.BasicAuthentication",
     ],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 25,
-    "UNAUTHENTICATED_USER_RENDERER_CLASS": "rest_framework.renderers.BrowsableAPIRenderer",
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_THROTTLE_CLASSES": [
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ],
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": os.getenv("DRF_THROTTLE_ANON", "60/min"),
+        "user": os.getenv("DRF_THROTTLE_USER", "600/min"),
+        "login": os.getenv("DRF_THROTTLE_LOGIN", "10/min"),
+    },
 }
 
-# ── CORS ──────────────────────────────────────────────────────────────────────
-# Allow the React development server and production origin
+SPECTACULAR_SETTINGS = {
+    "TITLE": "AssetTrack RSP API",
+    "DESCRIPTION": "Asset lifecycle, transfers, consumables, notifications and realtime events.",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+}
+
+# ── CORS ────────────────────────────────────────────────────────────────────
 CORS_ALLOWED_ORIGINS = env_list(
     "CORS_ALLOWED_ORIGINS",
-    "http://localhost:3000,http://127.0.0.1:3000",
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000",
 )
 CORS_ALLOW_CREDENTIALS = True
+
+# ── Celery / Redis ──────────────────────────────────────────────────────────
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://127.0.0.1:6379/0")
+CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://127.0.0.1:6379/1")
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_ALWAYS_EAGER = env_bool("CELERY_TASK_ALWAYS_EAGER", False)
+CELERY_BEAT_SCHEDULE = {
+    "generate-system-notifications-daily": {
+        "task": "assets.tasks.generate_notifications_task",
+        "schedule": 60 * 60 * 24,
+    },
+    "check-overdue-maintenance-hourly": {
+        "task": "assets.tasks.check_maintenance_task",
+        "schedule": 60 * 60,
+    },
+    "warranty-expiry-daily": {
+        "task": "assets.tasks.check_warranty_task",
+        "schedule": 60 * 60 * 24,
+    },
+    "maintenance-digest-daily": {
+        "task": "assets.tasks.send_maintenance_digest_task",
+        "schedule": 60 * 60 * 24,
+    },
+}
+
+# ── Optional Sentry monitoring ──────────────────────────────────────────────
+SENTRY_DSN = os.getenv("SENTRY_DSN", "")
+if SENTRY_DSN:
+    try:
+        import sentry_sdk
+        from sentry_sdk.integrations.django import DjangoIntegration
+
+        sentry_sdk.init(
+            dsn=SENTRY_DSN,
+            integrations=[DjangoIntegration()],
+            traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.1")),
+            send_default_pii=False,
+            environment=os.getenv("SENTRY_ENVIRONMENT", "production"),
+        )
+    except ImportError:
+        pass

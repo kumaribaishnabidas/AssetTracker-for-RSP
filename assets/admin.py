@@ -1,5 +1,8 @@
 from django.contrib import admin
-from .models import Asset, AssetLog, Department, EmployeeProfile, TransferRequest
+from .models import (
+    Asset, AssetLog, Consumable, Department, EmployeeProfile, LoginOTP,
+    Notification, ScanLog, TransferRequest,
+)
 
 @admin.register(Department)
 class DepartmentAdmin(admin.ModelAdmin):
@@ -23,3 +26,26 @@ class AssetLogAdmin(admin.ModelAdmin):
 @admin.register(TransferRequest)
 class TransferRequestAdmin(admin.ModelAdmin):
     list_display = ["asset","from_department","to_department","requested_by","status","requested_at"]
+
+
+@admin.register(Consumable)
+class ConsumableAdmin(admin.ModelAdmin):
+    list_display = ["name", "department", "quantity_on_hand", "reorder_threshold", "unit"]
+    list_filter = ["department", "unit"]
+    search_fields = ["name", "location"]
+
+
+@admin.register(Notification)
+class NotificationAdmin(admin.ModelAdmin):
+    list_display = ["title", "category", "recipient", "is_read", "created_at"]
+    list_filter = ["category", "is_read"]
+
+
+@admin.register(ScanLog)
+class ScanLogAdmin(admin.ModelAdmin):
+    list_display = ["asset", "scanned_by", "method", "timestamp"]
+
+
+@admin.register(LoginOTP)
+class LoginOTPAdmin(admin.ModelAdmin):
+    list_display = ["user", "created_at", "expires_at", "is_used", "attempts"]
