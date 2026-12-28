@@ -1,5 +1,6 @@
 import json
 import secrets
+from decimal import Decimal, InvalidOperation
 from datetime import timedelta
 
 from django.conf import settings
@@ -851,15 +852,27 @@ def consumable_add(request):
 
 @login_required
 @role_required("ADMIN","STAFF")
+@require_POST
 def consumable_adjust(request, pk):
-    item = get_object_or_404(Consumable, pk=pk)
-    if request.method == "POST":
-        try:
-            delta = float(request.POST.get("delta", 0))
-        except ValueError:
-            delta = 0
-        item.quantity_on_hand = max(0, float(item.quantity_on_hand) + delta)
+    try:
+        delta = Decimal(request.POST.get("delta", ""))
+    except (InvalidOperation, TypeError, ValueError):
+        messages.error(request, "Enter a valid stock adjustment.")
+        return redirect("consumables_list")
+
+    if not delta.is_finite():
+        messages.error(request, "Enter a finite stock adjustment.")
+        return redirect("consumables_list")
+
+    with transaction.atomic():
+        item = get_object_or_404(Consumable.objects.select_for_update(), pk=pk)
+        new_quantity = item.quantity_on_hand + delta
+        if new_quantity < 0:
+            messages.error(request, "This adjustment would make stock negative.")
+            return redirect("consumables_list")
+        item.quantity_on_hand = new_quantity
         item.save(update_fields=["quantity_on_hand", "updated_at"])
+
     return redirect("consumables_list")
 
 
