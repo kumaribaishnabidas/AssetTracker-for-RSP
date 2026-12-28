@@ -348,51 +348,6 @@ def passkey_login_verify(request):
     return JsonResponse({"ok": True, "redirect": "/"})
 
 
-# ──────────────────── Face sign-in (convenience, browser-side descriptors) ────────────────────
-# The browser computes the face descriptor with face-api.js; only numeric vectors reach the
-# server, never images. Matching uses a simple Euclidean distance threshold, so treat this as
-# a convenience login rather than hardened biometric access control.
-@login_required
-def face_enroll(request):
-    if request.method != "POST":
-        return JsonResponse({"ok": False}, status=405)
-    data = json.loads(request.body or "{}")
-    descriptor = data.get("descriptor")
-    if not descriptor:
-        return JsonResponse({"ok": False, "error": "We couldn't see your face clearly. Make sure your camera is on and try again."}, status=400)
-    profile, _ = EmployeeProfile.objects.get_or_create(user=request.user, defaults={"employee_id": request.user.username, "role": "VIEWER"})
-    profile.face_descriptor = json.dumps(descriptor)
-    profile.save()
-    return JsonResponse({"ok": True})
-
-
-def face_login_verify(request):
-    if not getattr(settings, "ALLOW_FACE_LOGIN", False):
-        return JsonResponse({"ok": False, "error": "Face sign-in is disabled."}, status=403)
-    if request.method != "POST":
-        return JsonResponse({"ok": False}, status=405)
-    data = json.loads(request.body or "{}")
-    descriptor = data.get("descriptor")
-    if not descriptor:
-        return JsonResponse({"ok": False, "error": "We couldn't capture a face just now. Try facing the camera in good lighting."}, status=400)
-
-    best_match, best_dist = None, 999
-    for profile in EmployeeProfile.objects.exclude(face_descriptor__isnull=True).exclude(face_descriptor="").select_related("user"):
-        try:
-            stored = json.loads(profile.face_descriptor)
-            dist = sum((a - b) ** 2 for a, b in zip(stored, descriptor)) ** 0.5
-        except Exception:
-            continue
-        if dist < best_dist:
-            best_dist, best_match = dist, profile
-
-    THRESHOLD = 0.5  # typical face-api.js euclidean-distance threshold for a same-person match
-    if best_match and best_dist < THRESHOLD:
-        login(request, best_match.user, backend="django.contrib.auth.backends.ModelBackend")
-        return JsonResponse({"ok": True, "redirect": "/"})
-    return JsonResponse({"ok": False, "error": "We couldn't confirm a match. Sign in with your Employee ID and password, or enrol your face again from your profile."}, status=401)
-
-
 # ──────────────────── DASHBOARD ────────────────────
 @login_required
 def dashboard(request):
