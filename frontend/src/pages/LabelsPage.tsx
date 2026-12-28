@@ -28,6 +28,6 @@ export default function LabelsPage() {
         <div className="min-w-0"><p className="break-all text-xs font-bold">{asset.asset_id}</p><p className="mt-1 text-sm font-semibold">{asset.name}</p><p className="text-xs text-slate-600">{asset.department_name || "Unassigned"}</p><p className="text-xs text-slate-600">{asset.location}</p></div>
       </article>)}
     </div>
-    <style>{`@media print { body { background: white !important; } main { max-width: none !important; padding: 0 !important; } }`}</style>
+    <style>{`@media print { body { background: white !important; } header, .print\\:hidden { display: none !important; } main { max-width: none !important; padding: 0 !important; } }`}</style>
   </div>;
 }
