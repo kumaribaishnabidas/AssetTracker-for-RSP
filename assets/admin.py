@@ -12,6 +12,27 @@ class DepartmentAdmin(admin.ModelAdmin):
 class EmployeeProfileAdmin(admin.ModelAdmin):
     list_display = ["employee_id","user","department","role"]
 
+    @staticmethod
+    def _can_manage_roles(request):
+        if request.user.is_superuser:
+            return True
+        try:
+            return request.user.is_staff and request.user.profile.role == "ADMIN"
+        except EmployeeProfile.DoesNotExist:
+            return False
+
+    def has_add_permission(self, request):
+        return self._can_manage_roles(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self._can_manage_roles(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return self._can_manage_roles(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self._can_manage_roles(request)
+
 @admin.register(Asset)
 class AssetAdmin(admin.ModelAdmin):
     list_display  = ["asset_id","name","category","department","status","location","next_maintenance_date"]
