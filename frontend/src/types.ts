@@ -31,16 +31,36 @@ export interface Asset {
   status: "IN_USE" | "MAINTENANCE" | "RETIRED" | "TRANSFERRED";
   status_display: string;
   location: string;
+  qr_code: string | null;
+  barcode: string | null;
   next_maintenance_date: string | null;
   warranty_expiry_date: string | null;
   purchase_cost: string | null;
+  useful_life_years: number | null;
+  salvage_value_pct: number | null;
+  age_years_months: string;
+  life_progress_pct: number;
   depreciated_value: number | null;
+  value_lost: number | null;
   maintenance_notes: string;
   is_maintenance_overdue: boolean;
   maintenance_due_soon: boolean;
   is_warranty_expired: boolean;
   warranty_expiring_soon: boolean;
   created_at: string;
+  updated_at: string;
+}
+
+export interface AssetLogItem {
+  id: number;
+  asset: number;
+  asset_name: string;
+  action: string;
+  action_display: string;
+  remarks: string;
+  performed_by: number | null;
+  performed_by_name: string | null;
+  timestamp: string;
 }
 
 export interface TransferRequest {
@@ -95,11 +115,22 @@ export interface DashboardStats {
     RETIRED: number;
     TRANSFERRED: number;
   };
+  by_department: Array<{
+    id: number;
+    name: string;
+    asset_count: number;
+  }>;
+  by_category: Array<{
+    category: string;
+    label: string;
+    count: number;
+  }>;
   total_purchase_value: number;
   maintenance_overdue: number;
   warranty_expiring_soon: number;
   low_stock_consumables: number;
   unread_notifications: number;
+  pending_transfers: number;
   generated_at: string;
 }
 

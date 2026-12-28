@@ -1,4 +1,4 @@
-﻿"""Settings for AssetTrack (RSP).
+"""Settings for AssetTrack (RSP).
 
 Configuration is read from environment variables so the same codebase can run on a
 laptop, an office LAN server, or a hosted deployment without editing source files.
@@ -7,6 +7,9 @@ Copy `.env.example` to `.env` and fill in the values for your environment.
 
 import os
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -28,10 +31,19 @@ def env_list(name: str, default: str = "") -> list[str]:
 
 
 # ── Core ────────────────────────────────────────────────────────────────────
-# A development fallback keeps `python manage.py runserver` working out of the box.
-# Always set DJANGO_SECRET_KEY in production.
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY") or "django-insecure-dev-only-change-me-in-production"
 DEBUG = env_bool("DJANGO_DEBUG", True)
+
+# A development fallback keeps `python manage.py runserver` working out of the box.
+# Production (DEBUG=False) requires an explicit DJANGO_SECRET_KEY.
+_env_secret_key = os.getenv("DJANGO_SECRET_KEY", "").strip()
+if not _env_secret_key:
+    if not DEBUG and not env_bool("DJANGO_ALLOW_INSECURE_SECRET", False):
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY must be set when DJANGO_DEBUG is False."
+        )
+    _env_secret_key = "django-insecure-dev-only-change-me-in-production"
+SECRET_KEY = _env_secret_key
+
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 
@@ -69,7 +81,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 if not DEBUG:
-    # Serve collected static files (Django admin, DRF docs) without a separate web server.
+    # Serve collected static files (Django admin, DRF docs, built SPA) without a separate server.
     MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
 
 ROOT_URLCONF = "asset_management.urls"
@@ -92,19 +104,24 @@ TEMPLATES = [
 ]
 
 # SQLite by default (works out of the box). Set DB_ENGINE=postgresql or DATABASE_URL in production.
-if os.getenv("DATABASE_URL"):
-    from urllib.parse import urlparse
-
-    _db = urlparse(os.getenv("DATABASE_URL", ""))
+_database_url = os.getenv("DATABASE_URL", "").strip()
+if _database_url:
+    _db = urlparse(_database_url)
+    _db_query = parse_qs(_db.query)
+    _db_options = {}
+    if "sslmode" in _db_query and _db_query["sslmode"]:
+        _db_options["sslmode"] = _db_query["sslmode"][0]
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
-            "NAME": _db.path.lstrip("/"),
-            "USER": _db.username or "",
-            "PASSWORD": _db.password or "",
+            "NAME": unquote(_db.path.lstrip("/")),
+            "USER": unquote(_db.username or ""),
+            "PASSWORD": unquote(_db.password or ""),
             "HOST": _db.hostname or "localhost",
             "PORT": str(_db.port or 5432),
-            "CONN_MAX_AGE": 60,
+            "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+            "CONN_HEALTH_CHECKS": True,
+            **({"OPTIONS": _db_options} if _db_options else {}),
         }
     }
 elif os.getenv("DB_ENGINE", "sqlite").strip().lower() in {"postgres", "postgresql"}:
@@ -116,7 +133,8 @@ elif os.getenv("DB_ENGINE", "sqlite").strip().lower() in {"postgres", "postgresq
             "PASSWORD": os.getenv("DB_PASSWORD", ""),
             "HOST": os.getenv("DB_HOST", "localhost"),
             "PORT": os.getenv("DB_PORT", "5432"),
-            "CONN_MAX_AGE": 60,
+            "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")),
+            "CONN_HEALTH_CHECKS": True,
         }
     }
 else:
@@ -168,11 +186,18 @@ STORAGES = {
 }
 
 # ── Security hardening ──────────────────────────────────────────────────────
-# In production (DEBUG=False), browsers are told to use HTTPS and to avoid
-# embedding AssetTrack in another site's frame.
+# Honour TLS termination headers set by Render / reverse proxies.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+USE_X_FORWARDED_HOST = env_bool("DJANGO_USE_X_FORWARDED_HOST", not DEBUG)
+
 SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", False)
+# Keep internal health-check endpoint reachable even when SSL redirect is enabled.
+SECURE_REDIRECT_EXEMPT = [r"^healthz/?$"]
 SESSION_COOKIE_SECURE = env_bool("DJANGO_SESSION_COOKIE_SECURE", False)
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SECURE = env_bool("DJANGO_CSRF_COOKIE_SECURE", False)
+CSRF_COOKIE_SAMESITE = "Lax"
 SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_SECURE_HSTS_SECONDS", "0" if DEBUG else "31536000"))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
 SECURE_CONTENT_TYPE_NOSNIFF = True
@@ -212,6 +237,10 @@ SESSION_COOKIE_AGE = REMEMBER_ME_SESSION_SECONDS
 BULK_UPLOAD_MAX_ROWS = int(os.getenv("ASSETTRACK_BULK_UPLOAD_MAX_ROWS", "5000"))
 DAILY_SEED_COUNT = int(os.getenv("ASSETTRACK_DAILY_SEED_COUNT", "100"))
 
+# Realtime SSE stream tuning (keep short on WSGI hosts with limited threads, e.g. Render free tier).
+SSE_MAX_EVENTS = int(os.getenv("ASSETTRACK_SSE_MAX_EVENTS", "6"))
+SSE_POLL_INTERVAL = float(os.getenv("ASSETTRACK_SSE_INTERVAL", "5"))
+
 # ── REST Framework ──────────────────────────────────────────────────────────
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
@@ -220,7 +249,6 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.TokenAuthentication",
         "rest_framework.authentication.SessionAuthentication",
-        "rest_framework.authentication.BasicAuthentication",
     ],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 25,
@@ -239,7 +267,7 @@ REST_FRAMEWORK = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "AssetTrack RSP API",
     "DESCRIPTION": "Asset lifecycle, transfers, consumables, notifications and realtime events.",
-    "VERSION": "1.0.0",
+    "VERSION": "1.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }
 

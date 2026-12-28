@@ -3,7 +3,8 @@ services:
     name: assettracker-rsp
     runtime: docker
     plan: free
-    healthCheckPath: /login/
+    healthCheckPath: /healthz/
+    autoDeploy: true
     envVars:
       - key: DJANGO_DEBUG
         value: "False"
@@ -19,18 +20,29 @@ services:
         value: "True"
       - key: DJANGO_CSRF_COOKIE_SECURE
         value: "True"
+      - key: DJANGO_SECURE_HSTS_SECONDS
+        value: "31536000"
       - key: DB_ENGINE
         value: "postgresql"
       - key: DATABASE_URL
         fromDatabase:
           name: assettrack-db
           property: connectionString
+      - key: DB_CONN_MAX_AGE
+        value: "60"
+      - key: WEB_CONCURRENCY
+        value: "2"
       - key: CELERY_TASK_ALWAYS_EAGER
         value: "True"
+      - key: ASSETTRACK_SSE_MAX_EVENTS
+        value: "4"
+      - key: ASSETTRACK_SSE_INTERVAL
+        value: "5"
       - key: ASSETTRACK_SITE_BASE_URL
         value: "https://assettracker-rsp.onrender.com"
       - key: ASSETTRACK_HIDE_DEMO_OTP
         value: "True"
+      # Optional: configure SMTP for real password-reset and 2FA emails
       - key: DJANGO_EMAIL_BACKEND
         sync: false
       - key: DJANGO_EMAIL_HOST
@@ -45,6 +57,7 @@ services:
         value: "True"
       - key: DJANGO_DEFAULT_FROM_EMAIL
         sync: false
+      # Optional: error monitoring
       - key: SENTRY_DSN
         sync: false
 

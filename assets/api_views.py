@@ -1,18 +1,20 @@
 """DRF API views for AssetTrack (mounted at `/api/v1/`)."""
+import csv
+from decimal import Decimal, InvalidOperation
 import json
 import time
 
-from django.contrib.auth.models import User
+from django.conf import settings
 from django.db import transaction
-from django.db.models import Count, Q, Sum
-from django.http import StreamingHttpResponse
+from django.db.models import Count, F, Q, Sum
+from django.http import HttpResponse, StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status, viewsets
-from rest_framework.authentication import TokenAuthentication
 from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.serializers import AuthTokenSerializer
 from rest_framework.decorators import action
-from rest_framework.permissions import SAFE_METHODS, BasePermission, IsAuthenticated
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -35,6 +37,16 @@ from .serializers import (
     NotificationSerializer,
     TransferRequestSerializer,
 )
+
+VALID_ASSET_STATUSES = {code for code, _ in Asset.STATUS_CHOICES}
+
+
+def _csv_safe(value):
+    """Neutralize spreadsheet formula injection for exported CSV cells."""
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{text}"
+    return text
 
 
 def user_role(user):
@@ -95,12 +107,27 @@ class AssetViewSet(BaseModelViewSet):
     def get_queryset(self):
         qs = Asset.objects.select_related("department").order_by("-created_at")
         params = self.request.query_params
-        if params.get("department"):
-            qs = qs.filter(department_id=params["department"])
-        if params.get("status"):
-            qs = qs.filter(status=params["status"])
-        if params.get("category"):
-            qs = qs.filter(category=params["category"])
+        dept = (params.get("department") or "").strip()
+        if dept:
+            if dept.isdigit():
+                qs = qs.filter(department_id=int(dept))
+            else:
+                return qs.none()
+        status_filter = (params.get("status") or "").strip().upper()
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        category_filter = (params.get("category") or "").strip().upper()
+        if category_filter:
+            qs = qs.filter(category=category_filter)
+        if params.get("overdue") in {"1", "true", "yes"}:
+            today = timezone.now().date()
+            qs = qs.filter(next_maintenance_date__lt=today).exclude(status="RETIRED")
+        if params.get("warranty_expiring") in {"1", "true", "yes"}:
+            today = timezone.now().date()
+            qs = qs.filter(
+                warranty_expiry_date__gte=today,
+                warranty_expiry_date__lte=today + timezone.timedelta(days=30),
+            )
         q = (params.get("search") or "").strip()
         if q:
             qs = qs.filter(
@@ -120,9 +147,11 @@ class AssetViewSet(BaseModelViewSet):
 
     def perform_update(self, serializer):
         with transaction.atomic():
-            old = self.get_object()
-            old_status, old_location = old.status, old.location
+            old = serializer.instance
+            old_status = old.status
+            old_location = old.location
             old_dept = old.department_id
+            old_next_maint = old.next_maintenance_date
             asset = serializer.save()
             logs = []
             if old_status != asset.status:
@@ -143,17 +172,17 @@ class AssetViewSet(BaseModelViewSet):
                     remarks=f"Department changed to {asset.department}",
                     performed_by=self.request.user,
                 ))
-            if asset.next_maintenance_date and asset.next_maintenance_date != old.next_maintenance_date:
+            if asset.next_maintenance_date and asset.next_maintenance_date != old_next_maint:
                 logs.append(AssetLog(
                     asset=asset, action="MAINTENANCE_SCHEDULED",
                     remarks=f"Next maintenance {asset.next_maintenance_date}",
                     performed_by=self.request.user,
                 ))
-            AssetLog.objects.bulk_create(logs)
+            if logs:
+                AssetLog.objects.bulk_create(logs)
 
     def perform_destroy(self, instance):
         if not is_admin(self.request.user):
-            from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("Only ADMIN users can delete assets.")
         with transaction.atomic():
             instance.soft_delete(user=self.request.user)
@@ -162,6 +191,106 @@ class AssetViewSet(BaseModelViewSet):
                 remarks="Moved to Recycle Bin via REST API",
                 performed_by=self.request.user,
             )
+
+    @action(detail=True, methods=["get"])
+    def logs(self, request, asset_id=None):
+        """Return activity history for a single asset."""
+        asset = self.get_object()
+        qs = asset.logs.select_related("asset", "performed_by").order_by("-timestamp")[:50]
+        return Response(AssetLogSerializer(qs, many=True).data)
+
+    @action(detail=False, methods=["get"], url_path="export-csv")
+    def export_csv(self, request):
+        """Download the currently filtered asset register as a safe CSV file."""
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="assettrack-assets.csv"'
+        writer = csv.writer(response)
+        writer.writerow([
+            "Asset ID", "Name", "Category", "Department", "Status",
+            "Location", "Purchase Date", "Purchase Cost", "Depreciated Value",
+            "Next Maintenance", "Warranty Expiry",
+        ])
+        for asset in self.get_queryset().iterator(chunk_size=500):
+            writer.writerow([
+                _csv_safe(asset.asset_id),
+                _csv_safe(asset.name),
+                _csv_safe(asset.get_category_display()),
+                _csv_safe(asset.department.name if asset.department else ""),
+                _csv_safe(asset.get_status_display()),
+                _csv_safe(asset.location),
+                _csv_safe(asset.purchase_date.isoformat() if asset.purchase_date else ""),
+                _csv_safe(asset.purchase_cost if asset.purchase_cost is not None else ""),
+                _csv_safe(asset.depreciated_value if asset.depreciated_value is not None else ""),
+                _csv_safe(asset.next_maintenance_date.isoformat() if asset.next_maintenance_date else ""),
+                _csv_safe(asset.warranty_expiry_date.isoformat() if asset.warranty_expiry_date else ""),
+            ])
+        return response
+
+    @action(detail=False, methods=["post"], url_path="bulk-status")
+    def bulk_status(self, request):
+        """Update status for multiple selected assets in a single atomic transaction."""
+        if not is_staff_or_admin(request.user):
+            return Response({"detail": "Not permitted."}, status=status.HTTP_403_FORBIDDEN)
+        asset_ids = request.data.get("asset_ids")
+        new_status = str(request.data.get("status") or "").strip().upper()
+        if not isinstance(asset_ids, list) or not asset_ids:
+            return Response({"detail": "asset_ids must be a non-empty list."}, status=status.HTTP_400_BAD_REQUEST)
+        if new_status not in VALID_ASSET_STATUSES:
+            return Response(
+                {"detail": f"Invalid status. Must be one of {sorted(VALID_ASSET_STATUSES)}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        clean_ids = [str(aid).strip() for aid in asset_ids if str(aid).strip()]
+        with transaction.atomic():
+            targets = list(Asset.objects.select_for_update().filter(asset_id__in=clean_ids))
+            logs = []
+            updated = 0
+            for asset in targets:
+                if asset.status == new_status:
+                    continue
+                old_status = asset.status
+                asset.status = new_status
+                asset.save(update_fields=["status", "updated_at"])
+                logs.append(AssetLog(
+                    asset=asset,
+                    action="STATUS_CHANGE",
+                    remarks=f"{old_status} -> {new_status} (bulk update)",
+                    performed_by=request.user,
+                ))
+                updated += 1
+            if logs:
+                AssetLog.objects.bulk_create(logs)
+        return Response({"updated": updated, "status": new_status})
+
+    @action(detail=False, methods=["get"], url_path="recycle-bin")
+    def recycle_bin(self, request):
+        """List soft-deleted assets (ADMIN only)."""
+        if not is_admin(request.user):
+            return Response({"detail": "Only ADMIN users can view the Recycle Bin."}, status=status.HTTP_403_FORBIDDEN)
+        qs = Asset.all_objects.filter(is_deleted=True).select_related("department").order_by("-deleted_at")
+        page = self.paginate_queryset(qs)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+        return Response(self.get_serializer(qs, many=True).data)
+
+    @action(detail=True, methods=["post"], url_path="restore")
+    def restore(self, request, asset_id=None):
+        """Restore a soft-deleted asset from the Recycle Bin (ADMIN only)."""
+        if not is_admin(request.user):
+            return Response({"detail": "Only ADMIN users can restore assets."}, status=status.HTTP_403_FORBIDDEN)
+        with transaction.atomic():
+            asset = Asset.all_objects.filter(asset_id=asset_id, is_deleted=True).first()
+            if not asset:
+                return Response({"detail": "Deleted asset not found."}, status=status.HTTP_404_NOT_FOUND)
+            asset.restore()
+            AssetLog.objects.create(
+                asset=asset,
+                action="STATUS_CHANGE",
+                remarks="Restored from Recycle Bin via REST API",
+                performed_by=request.user,
+            )
+        return Response(AssetSerializer(asset).data)
 
 
 class AssetLogViewSet(viewsets.ReadOnlyModelViewSet):
@@ -172,7 +301,7 @@ class AssetLogViewSet(viewsets.ReadOnlyModelViewSet):
         qs = AssetLog.objects.select_related("asset", "performed_by")
         asset_id = self.request.query_params.get("asset")
         if asset_id:
-            qs = qs.filter(asset_id=asset_id)
+            qs = qs.filter(asset__asset_id=asset_id)
         return qs
 
 
@@ -284,23 +413,26 @@ class ConsumableViewSet(BaseModelViewSet):
 
     def get_queryset(self):
         qs = Consumable.objects.select_related("department").order_by("name")
-        if self.request.query_params.get("low_stock"):
-            qs = [c for c in qs if c.is_low_stock]
+        if self.request.query_params.get("low_stock") in {"1", "true", "yes"}:
+            qs = qs.filter(quantity_on_hand__lte=F("reorder_threshold"))
         return qs
 
     @action(detail=True, methods=["post"])
     def adjust(self, request, pk=None):
         if not is_staff_or_admin(request.user):
             return Response({"detail": "Not permitted."}, status=status.HTTP_403_FORBIDDEN)
+        raw_delta = request.data.get("delta", 0)
         try:
-            delta = float(request.data.get("delta", 0))
-        except (TypeError, ValueError):
-            return Response({"detail": "delta must be a number."}, status=status.HTTP_400_BAD_REQUEST)
+            delta = Decimal(str(raw_delta))
+        except (InvalidOperation, TypeError, ValueError):
+            return Response({"detail": "delta must be a valid number."}, status=status.HTTP_400_BAD_REQUEST)
+        if not delta.is_finite():
+            return Response({"detail": "delta must be a finite number."}, status=status.HTTP_400_BAD_REQUEST)
         with transaction.atomic():
             item = Consumable.objects.select_for_update().filter(pk=pk).first()
             if not item:
                 return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-            new_qty = float(item.quantity_on_hand) + delta
+            new_qty = item.quantity_on_hand + delta
             if new_qty < 0:
                 return Response(
                     {"detail": "Adjustment would make quantity negative."},
@@ -328,12 +460,17 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
         notification.save(update_fields=["is_read"])
         return Response(NotificationSerializer(notification).data)
 
+    @action(detail=False, methods=["post"], url_path="mark-all-read")
+    def mark_all_read(self, request):
+        updated = self.get_queryset().filter(is_read=False).update(is_read=True)
+        return Response({"updated": updated})
+
 
 # ── Auth Token ──────────────────────────────────────────────────────────────
 class CustomAuthToken(APIView):
     """Exchange employee credentials for a DRF auth token."""
 
-    permission_classes = [BasePermission]
+    permission_classes = [AllowAny]
     authentication_classes = []
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
@@ -374,10 +511,27 @@ class DashboardStatsView(APIView):
             warranty_expiry_date__gte=today,
             warranty_expiry_date__lte=today + timezone.timedelta(days=30),
         ).count()
-        low_stock = sum(1 for c in Consumable.objects.all() if c.is_low_stock)
+        low_stock = Consumable.objects.filter(quantity_on_hand__lte=F("reorder_threshold")).count()
         unread = Notification.objects.filter(
             Q(recipient__isnull=True) | Q(recipient=request.user), is_read=False
         ).count()
+        by_department = list(
+            Department.objects.annotate(
+                asset_count=Count("assets", filter=Q(assets__is_deleted=False))
+            )
+            .filter(asset_count__gt=0)
+            .order_by("-asset_count")[:8]
+            .values("id", "name", "asset_count")
+        )
+        category_labels = dict(Asset.CATEGORY_CHOICES)
+        by_category = [
+            {
+                "category": row["category"],
+                "label": category_labels.get(row["category"], row["category"]),
+                "count": row["count"],
+            }
+            for row in assets.values("category").annotate(count=Count("id")).order_by("-count")
+        ]
         return Response({
             "total_assets": agg["total"] or 0,
             "by_status": {
@@ -386,11 +540,14 @@ class DashboardStatsView(APIView):
                 "RETIRED": agg["retired"] or 0,
                 "TRANSFERRED": agg["transferred"] or 0,
             },
+            "by_department": by_department,
+            "by_category": by_category,
             "total_purchase_value": float(agg["total_value"] or 0),
             "maintenance_overdue": overdue,
             "warranty_expiring_soon": warranty,
             "low_stock_consumables": low_stock,
             "unread_notifications": unread,
+            "pending_transfers": TransferRequest.objects.filter(status="PENDING").count(),
             "generated_at": timezone.now().isoformat(),
         })
 
@@ -399,6 +556,11 @@ class DashboardStatsView(APIView):
 def _realtime_snapshot(user):
     today = timezone.now().date()
     assets = Asset.objects.all()
+    agg = assets.aggregate(
+        total=Count("id"),
+        in_maintenance=Count("id", filter=Q(status="MAINTENANCE")),
+        overdue=Count("id", filter=Q(next_maintenance_date__lt=today) & ~Q(status="RETIRED")),
+    )
     recent_logs = list(
         AssetLog.objects.select_related("asset").order_by("-timestamp")[:10].values(
             "id", "asset__asset_id", "asset__name", "action", "remarks", "timestamp"
@@ -416,10 +578,12 @@ def _realtime_snapshot(user):
     return {
         "type": "snapshot",
         "timestamp": timezone.now().isoformat(),
-        "total_assets": assets.count(),
-        "assets_in_maintenance": assets.filter(status="MAINTENANCE").count(),
-        "maintenance_overdue": assets.filter(next_maintenance_date__lt=today).exclude(status="RETIRED").count(),
-        "low_stock_consumables": sum(1 for c in Consumable.objects.all() if c.is_low_stock),
+        "total_assets": agg["total"] or 0,
+        "assets_in_maintenance": agg["in_maintenance"] or 0,
+        "maintenance_overdue": agg["overdue"] or 0,
+        "low_stock_consumables": Consumable.objects.filter(
+            quantity_on_hand__lte=F("reorder_threshold")
+        ).count(),
         "pending_transfers": TransferRequest.objects.filter(status="PENDING").count(),
         "unread_notifications": Notification.objects.filter(
             Q(recipient__isnull=True) | Q(recipient=user), is_read=False
@@ -432,7 +596,9 @@ def _realtime_snapshot(user):
 class RealtimeEventsView(APIView):
     """Server-Sent Events stream with live dashboard counts and activity.
 
-    Use `?once=1` for a single JSON snapshot (useful for polling clients/tests).
+    Use `?once=1` for a single JSON snapshot (recommended on small WSGI hosts).
+    Streaming connections are bounded by `ASSETTRACK_SSE_MAX_EVENTS` so Gunicorn
+    threads are never pinned indefinitely.
     """
 
     permission_classes = [IsAuthenticated]
@@ -441,9 +607,13 @@ class RealtimeEventsView(APIView):
         if request.query_params.get("once") in {"1", "true", "yes"}:
             return Response(_realtime_snapshot(request.user))
 
+        max_events = max(1, int(getattr(settings, "SSE_MAX_EVENTS", 6)))
+        interval = max(1.0, float(getattr(settings, "SSE_POLL_INTERVAL", 5)))
+
         def event_stream():
+            yield "retry: 15000\n\n"
             last_payload = None
-            for _ in range(60):  # ~5 minutes, then client reconnects automatically
+            for idx in range(max_events):
                 try:
                     payload = json.dumps(_realtime_snapshot(request.user), default=str)
                 except Exception:
@@ -453,7 +623,8 @@ class RealtimeEventsView(APIView):
                     yield f"event: snapshot\ndata: {payload}\n\n"
                 else:
                     yield ": heartbeat\n\n"
-                time.sleep(5)
+                if idx < max_events - 1:
+                    time.sleep(interval)
 
         response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache"

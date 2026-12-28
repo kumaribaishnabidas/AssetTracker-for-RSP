@@ -1,5 +1,6 @@
 import type {
   Asset,
+  AssetLogItem,
   AuthUser,
   Consumable,
   DashboardStats,
@@ -84,6 +85,27 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   return data as T;
 }
 
+export interface AssetQueryParams {
+  search?: string;
+  status?: string;
+  category?: string;
+  overdue?: boolean;
+  warranty_expiring?: boolean;
+  page?: number;
+}
+
+function buildAssetQuery(params: AssetQueryParams = {}): string {
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  if (params.status) query.set("status", params.status);
+  if (params.category) query.set("category", params.category);
+  if (params.overdue) query.set("overdue", "1");
+  if (params.warranty_expiring) query.set("warranty_expiring", "1");
+  if (params.page) query.set("page", String(params.page));
+  const qs = query.toString();
+  return qs ? `?${qs}` : "";
+}
+
 export const api = {
   login: (username: string, password: string) =>
     request<AuthUser>("/auth/token/", {
@@ -92,18 +114,44 @@ export const api = {
     }),
   stats: () => request<DashboardStats>("/dashboard/stats/"),
 
-  assets: (params: { search?: string; status?: string; page?: number } = {}) => {
-    const query = new URLSearchParams();
-    if (params.search) query.set("search", params.search);
-    if (params.status) query.set("status", params.status);
-    if (params.page) query.set("page", String(params.page));
-    const qs = query.toString();
-    return request<Paginated<Asset>>(`/assets/${qs ? `?${qs}` : ""}`);
-  },
+  assets: (params: AssetQueryParams = {}) =>
+    request<Paginated<Asset>>(`/assets/${buildAssetQuery(params)}`),
   createAsset: (payload: Record<string, unknown>) =>
     request<Asset>("/assets/", { method: "POST", body: JSON.stringify(payload) }),
   deleteAsset: (assetId: string) =>
-    request<void>(`/assets/${encodeURIComponent(assetId)}/`, { method: "DELETE" },),
+    request<void>(`/assets/${encodeURIComponent(assetId)}/`, { method: "DELETE" }),
+  assetLogs: (assetId: string) =>
+    request<AssetLogItem[]>(`/assets/${encodeURIComponent(assetId)}/logs/`),
+  bulkUpdateStatus: (assetIds: string[], status: string) =>
+    request<{ updated: number; status: string }>("/assets/bulk-status/", {
+      method: "POST",
+      body: JSON.stringify({ asset_ids: assetIds, status }),
+    }),
+  recycleBin: () => request<Paginated<Asset>>("/assets/recycle-bin/"),
+  restoreAsset: (assetId: string) =>
+    request<Asset>(`/assets/${encodeURIComponent(assetId)}/restore/`, {
+      method: "POST",
+      body: "{}",
+    }),
+  exportAssetsCsv: async (params: AssetQueryParams = {}) => {
+    const token = getToken();
+    const response = await fetch(`${API_BASE}/assets/export-csv/${buildAssetQuery(params)}`, {
+      headers: token ? { Authorization: `Token ${token}` } : {},
+    });
+    if (!response.ok) {
+      throw new ApiError(`Export failed (${response.status})`, response.status);
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "assettrack-assets.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  },
+
   departments: () => request<Paginated<Department>>("/departments/"),
 
   transfers: (status?: string) =>
@@ -124,6 +172,8 @@ export const api = {
   notifications: () => request<Paginated<NotificationItem>>("/notifications/"),
   markNotificationRead: (id: number) =>
     request<NotificationItem>(`/notifications/${id}/read/`, { method: "POST", body: "{}" }),
+  markAllNotificationsRead: () =>
+    request<{ updated: number }>("/notifications/mark-all-read/", { method: "POST", body: "{}" }),
 
   realtimeSnapshot: () => request<RealtimeSnapshot>("/realtime/events/?once=1"),
 };
@@ -171,6 +221,7 @@ export function subscribeRealtime(
           }
         }
       }
+      if (!controller.signal.aborted) onStatus?.(false);
     } catch {
       if (!controller.signal.aborted) onStatus?.(false);
     }
