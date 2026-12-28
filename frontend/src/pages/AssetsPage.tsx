@@ -258,7 +258,8 @@ export default function AssetsPage() {
 
   const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const payload: Record<string, unknown> = {
       name: form.get("name"),
       category: form.get("category"),
@@ -271,7 +272,7 @@ export default function AssetsPage() {
     if (form.get("warranty_expiry_date")) payload.warranty_expiry_date = form.get("warranty_expiry_date");
     try {
       await api.createAsset(payload);
-      event.currentTarget.reset();
+      formElement.reset();
       setShowForm(false);
       setNotice("Asset registered successfully.");
       await load();
