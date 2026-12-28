@@ -196,10 +196,11 @@ Do not treat a successful build as proof that a production deployment is healthy
 ## Current limitations
 
 - The React SPA now covers the principal employee workflows, including registration, profile updates, asset editing, bulk import, QR scanning/printing, maintenance, department/budget/utilisation reports, and activity history. Password recovery still uses Django's built-in reset pages, while role promotion and department configuration remain in Django admin. Keep the server-rendered templates until those remaining workflows and the live deployment are verified.
-- The React passkey flow requires WebAuthn-compatible browser support and a correctly configured production origin/RP ID. Email OTP remains mandatory after passkey verification.
+- The React passkey flow requires WebAuthn-compatible browser support and a correctly configured production origin/RP ID. Email OTP remains mandatory after passkey verification. New QR codes open the React asset register; QR images already stored in existing records are not automatically regenerated.
 - Password recovery still uses Django's built-in password-reset views and templates. Administrative role promotion and department configuration remain in Django admin; these are intentionally retained until equivalent React administration is designed and verified.
 - Email OTP depends on a correctly configured mail provider. Console email is suitable only for local development.
 - Passkeys require the deployed origin and RP ID to be configured correctly.
+- The current Render Blueprint does not configure persistent media storage. Profile photos and generated QR/barcode files use Django's media storage and need a persistent disk or object-storage backend before relying on them in production.
 - The project includes deployment configuration, but each deployment still requires environment configuration and post-deploy verification.
 
 ## Project structure
