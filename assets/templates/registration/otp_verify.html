@@ -1,0 +1,45 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Verify Code · AssetTrack</title>
+<link rel="icon" href="{% static 'assets/img/logo_icon.png' %}">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.1/font/bootstrap-icons.min.css" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:#060d1a;color:#e2e8f0;font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;}
+.corner-logo{position:fixed;top:18px;left:20px;display:flex;align-items:center;gap:9px;}
+.corner-logo img{width:34px;height:34px;border-radius:8px;}
+.corner-logo span{font-weight:700;font-size:.95rem;}
+.card{background:rgba(13,21,38,.9);border:1px solid rgba(43,127,255,.2);border-radius:18px;padding:34px;max-width:400px;width:100%;text-align:center;}
+.otp-input{width:100%;background:#111f35;border:1px solid #1a2e4a;color:#e2e8f0;border-radius:10px;
+  padding:14px;font-size:1.6rem;letter-spacing:14px;text-align:center;outline:none;}
+.otp-input:focus{border-color:#2b7fff;box-shadow:0 0 0 3px rgba(43,127,255,.15);}
+.btn-verify{width:100%;background:linear-gradient(135deg,#2b7fff,#1d4ed8);color:#fff;border:none;border-radius:10px;padding:12px;font-weight:600;margin-top:16px;}
+.alert{border-radius:10px;font-size:.82rem;text-align:left;}
+a{color:#2b7fff;text-decoration:none;}
+</style>
+</head>
+<body>
+<div class="corner-logo"><img src="{% static 'assets/img/logo_icon.png' %}" alt=""><span>AssetTrack</span></div>
+<div class="card">
+  <i class="bi bi-envelope-check" style="font-size:2rem;color:#2b7fff;"></i>
+  <h4 class="mt-2">Enter Your Sign-In Code</h4>
+  <p style="color:#8fa8c8;font-size:.85rem;">We emailed a 6-digit code to <b>{{ email }}</b>.</p>
+
+  {% if messages %}{% for m in messages %}<div class="alert alert-info">{{ m }}</div>{% endfor %}{% endif %}
+  {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+  <form method="post">
+    {% csrf_token %}
+    {{ form.code }}
+    <button type="submit" class="btn-verify"><i class="bi bi-check2-circle me-1"></i>Verify & Continue</button>
+  </form>
+  <div class="mt-3" style="font-size:.8rem;">
+    <a href="{% url 'otp_resend' %}">Resend code</a> &nbsp;·&nbsp; <a href="{% url 'login' %}">Cancel</a>
+  </div>
+</div>
+</body>
+</html>

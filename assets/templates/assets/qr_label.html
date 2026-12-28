@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><title>Label – {{ asset.asset_id }}</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#fff;font-family:'Segoe UI',sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;}
+.label{border:2px solid #1F3864;border-radius:10px;padding:16px;width:220px;text-align:center;}
+.label-header{background:#1F3864;color:#ffffff;margin:-16px -16px 12px;padding:8px;border-radius:8px 8px 0 0;font-size:.65rem;font-weight:700;letter-spacing:1.5px;}
+.label img{width:140px;height:auto;border:1px solid #e2e8f0;border-radius:4px;}
+.asset-id{font-family:monospace;font-size:.85rem;font-weight:700;color:#1F3864;margin-top:8px;}
+.asset-name{font-size:.72rem;color:#555;margin-top:3px;font-weight:500;}
+.label-footer{font-size:.6rem;color:#999;margin-top:8px;border-top:1px solid #e2e8f0;padding-top:6px;}
+.btn-print{margin:20px auto;display:block;background:#1F3864;color:#ffffff;border:none;padding:10px 28px;border-radius:8px;cursor:pointer;font-size:.875rem;}
+.toggle-row{display:flex;gap:8px;justify-content:center;margin-top:14px;}
+.toggle-row button{background:#eef2f8;color:#1F3864;border:1px solid #cbd5e1;border-radius:6px;padding:5px 12px;font-size:.75rem;cursor:pointer;}
+.toggle-row button.active{background:#1F3864;color:#fff;}
+@media print{.btn-print,.toggle-row{display:none!important;}body{display:block;}
+  .label{margin:20px auto;page-break-inside:avoid;}}
+</style>
+</head>
+<body>
+<div>
+  <div class="label">
+    <div class="label-header">ASSETTRACK</div>
+    {% if asset.qr_code %}<img id="img-qr" src="{{ asset.qr_code.url }}" alt="QR">{% endif %}
+    {% if asset.barcode %}<img id="img-barcode" src="{{ asset.barcode.url }}" alt="Barcode" style="display:none;">{% endif %}
+    <div class="asset-id">{{ asset.asset_id }}</div>
+    <div class="asset-name">{{ asset.name }}</div>
+    <div class="label-footer">{{ asset.department|default:"Unassigned" }} · {{ asset.get_category_display }}<br>AssetTrack · Track Smart. Audit Fast.</div>
+  </div>
+  {% if asset.barcode %}
+  <div class="toggle-row">
+    <button id="btn-qr" class="active" onclick="showQR()">QR Code</button>
+    <button id="btn-barcode" onclick="showBarcode()">Barcode</button>
+  </div>
+  {% endif %}
+  <button class="btn-print" onclick="window.print()">🖨 Print Label</button>
+</div>
+<script>
+function showQR(){
+  document.getElementById('img-qr').style.display='inline';
+  document.getElementById('img-barcode').style.display='none';
+  document.getElementById('btn-qr').classList.add('active');
+  document.getElementById('btn-barcode').classList.remove('active');
+}
+function showBarcode(){
+  document.getElementById('img-qr').style.display='none';
+  document.getElementById('img-barcode').style.display='inline';
+  document.getElementById('btn-barcode').classList.add('active');
+  document.getElementById('btn-qr').classList.remove('active');
+}
+</script>
+</body></html>

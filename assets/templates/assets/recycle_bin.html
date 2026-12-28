@@ -1,0 +1,30 @@
+{% extends "assets/base.html" %}
+{% block title %}Recycle Bin · AssetTrack{% endblock %}
+{% block content %}
+<div class="mb-4"><h4 style="font-weight:700;color:var(--text);"><i class="bi bi-trash3 me-2 c-red"></i>Recycle Bin</h4>
+  <div style="color:var(--text2);font-size:.82rem;">Deleted assets are kept here for audit purposes and can be restored at any time.</div></div>
+
+<div class="card-dark p-0 overflow-hidden">
+  <table class="table-dark-custom w-100">
+    <thead><tr><th>Asset ID</th><th>Name</th><th>Department</th><th>Deleted At</th><th>Deleted By</th><th></th></tr></thead>
+    <tbody>
+    {% for a in assets %}
+    <tr>
+      <td><code style="color:var(--accent);">{{ a.asset_id }}</code></td>
+      <td style="font-weight:500;color:var(--text);">{{ a.name }}</td>
+      <td style="font-size:.82rem;">{{ a.department|default:"—" }}</td>
+      <td style="font-size:.82rem;color:var(--text2);">{{ a.deleted_at|date:"d M Y, H:i" }}</td>
+      <td style="font-size:.82rem;">{{ a.deleted_by.get_full_name|default:a.deleted_by.username|default:"—" }}</td>
+      <td>
+        <form method="post" action="{% url 'asset_restore' a.asset_id %}">{% csrf_token %}
+          <button class="btn btn-sm" style="background:rgba(0,201,122,.15);color:var(--success);border:none;"><i class="bi bi-arrow-counterclockwise me-1"></i>Restore</button>
+        </form>
+      </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="6" style="text-align:center;padding:40px;color:var(--muted);">Recycle Bin is empty.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

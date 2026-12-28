@@ -1,0 +1,108 @@
+{% extends "assets/base.html" %}
+{% block title %}Scan QR · AssetTrack{% endblock %}
+{% block extra_css %}
+<style>
+.scanner-stage{
+  position:relative;width:100%;max-width:480px;aspect-ratio:1/1;margin:0 auto;
+  background:#000;border-radius:16px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.5);
+}
+#reader{width:100%;height:100%;}
+#reader video{width:100%!important;height:100%!important;object-fit:cover;}
+/* Aiming frame overlay */
+.aim-frame{position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center;}
+.aim-box{width:62%;aspect-ratio:1/1;position:relative;}
+.aim-corner{position:absolute;width:34px;height:34px;border-color:var(--accent,#2b7fff);}
+.aim-corner.tl{top:0;left:0;border-top:4px solid;border-left:4px solid;border-radius:8px 0 0 0;}
+.aim-corner.tr{top:0;right:0;border-top:4px solid;border-right:4px solid;border-radius:0 8px 0 0;}
+.aim-corner.bl{bottom:0;left:0;border-bottom:4px solid;border-left:4px solid;border-radius:0 0 0 8px;}
+.aim-corner.br{bottom:0;right:0;border-bottom:4px solid;border-right:4px solid;border-radius:0 0 8px 0;}
+@keyframes scanline{0%{top:2%;}100%{top:96%;}}
+.aim-laser{position:absolute;left:2%;right:2%;height:2px;background:linear-gradient(90deg,transparent,#2b7fff,transparent);animation:scanline 2.1s ease-in-out infinite alternate;}
+.scan-success-flash{position:absolute;inset:0;background:rgba(0,201,122,.25);opacity:0;transition:opacity .2s;}
+.scan-success-flash.flash{opacity:1;}
+.hist-item{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--border);}
+.hist-item:last-child{border-bottom:none;}
+</style>
+{% endblock %}
+{% block content %}
+<div class="text-center mb-4">
+  <h4 style="font-weight:700;color:var(--text);margin-bottom:4px;"><i class="bi bi-qr-code-scan me-2 c-blue"></i>Scan Asset QR Code</h4>
+  <div style="color:var(--text2);font-size:.85rem;">Point your camera at any asset's QR code — it will open automatically once recognised.</div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="scanner-stage">
+      <div id="reader"></div>
+      <div class="aim-frame">
+        <div class="aim-box">
+          <div class="aim-corner tl"></div><div class="aim-corner tr"></div>
+          <div class="aim-corner bl"></div><div class="aim-corner br"></div>
+          <div class="aim-laser"></div>
+        </div>
+      </div>
+      <div class="scan-success-flash" id="flash"></div>
+    </div>
+    <div id="scan-ok" class="alert alert-success mt-3 d-none text-center"><i class="bi bi-check-circle me-2"></i>Asset recognised! Opening record…</div>
+    <div id="scan-err" class="alert alert-warning mt-3 d-none text-center"></div>
+
+    <!-- Manual fallback -->
+    <div class="card-dark mt-3">
+      <div style="font-size:.78rem;color:var(--text2);margin-bottom:10px;"><i class="bi bi-keyboard me-2"></i>Camera not working? Type the Asset ID instead:</div>
+      <form method="post" class="d-flex gap-2">
+        {% csrf_token %}
+        {{ manual_form.asset_id }}
+        <button type="submit" class="btn btn-primary" style="white-space:nowrap;"><i class="bi bi-search me-1"></i>Find</button>
+      </form>
+      {% if error %}<div class="text-danger small mt-2">{{ error }}</div>{% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card-dark h-100">
+      <div class="section-title"><i class="bi bi-clock-history c-info"></i> Recently Scanned (last 10)</div>
+      {% for h in history %}
+      <div class="hist-item">
+        <i class="bi {% if h.method == 'QR' %}bi-qr-code c-blue{% else %}bi-keyboard c-warn{% endif %}"></i>
+        <div style="flex:1;">
+          <a href="{% url 'asset_detail' h.asset.asset_id %}" style="color:var(--text);text-decoration:none;font-size:.85rem;font-weight:500;">{{ h.asset.name }}</a>
+          <div style="font-size:.72rem;color:var(--muted);">{{ h.asset.asset_id }} · {{ h.asset.department|default:"—" }}</div>
+        </div>
+        <div style="font-size:.7rem;color:var(--muted);">{{ h.timestamp|date:"d M, H:i" }}</div>
+      </div>
+      {% empty %}
+      <div style="text-align:center;padding:30px;color:var(--muted);font-size:.85rem;">No scans yet — your recent scans will appear here.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script>
+function beep(freq, dur){
+  try{
+    const ctxA = new (window.AudioContext||window.webkitAudioContext)();
+    const osc = ctxA.createOscillator(), gain = ctxA.createGain();
+    osc.type='sine'; osc.frequency.value=freq;
+    osc.connect(gain); gain.connect(ctxA.destination);
+    gain.gain.setValueAtTime(0.1, ctxA.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctxA.currentTime+dur);
+    osc.start(); osc.stop(ctxA.currentTime+dur);
+  }catch(e){}
+}
+let done=false;
+const qr=new Html5Qrcode("reader");
+qr.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:250}},(decodedText)=>{
+  if(done)return; done=true;
+  beep(880,.18);
+  document.getElementById('flash').classList.add('flash');
+  document.getElementById('scan-ok').classList.remove('d-none');
+  setTimeout(() => { window.location.href = decodedText; }, 350);
+},()=>{}).catch(e=>{
+  const el=document.getElementById('scan-err');
+  el.classList.remove('d-none');
+  el.textContent='Camera unavailable — use the manual Asset ID search below.';
+});
+</script>
+{% endblock %}

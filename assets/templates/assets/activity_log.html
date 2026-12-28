@@ -1,0 +1,61 @@
+{% extends "assets/base.html" %}
+{% block title %}Activity Log · AssetTrack{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+  <div><h4 style="font-weight:700;color:var(--text);margin-bottom:2px;"><i class="bi bi-journal-text me-2 c-blue"></i>Activity / Audit Log</h4>
+    <div style="color:var(--text2);font-size:.82rem;">{{ total_matching }} event(s) · page {{ page_obj.number }} of {{ paginator.num_pages }}</div></div>
+  <a href="?{{ request.GET.urlencode }}&export=csv" class="btn btn-sm btn-outline-light"><i class="bi bi-filetype-csv me-1"></i>Export CSV</a>
+</div>
+
+<div class="card-dark mb-4">
+  <form method="get" class="row g-2 align-items-end">
+    <div class="col-md-3"><input type="text" name="q" class="form-control" placeholder="Asset ID, name, remarks..." value="{{ q }}"></div>
+    <div class="col-md-2">
+      <select name="action" class="form-select">
+        <option value="">All Actions</option>
+        {% for v,l in action_choices %}<option value="{{ v }}" {% if selected_action == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <select name="user" class="form-select">
+        <option value="">All Users</option>
+        {% for u in users %}<option value="{{ u.id }}" {% if selected_user == u.id|stringformat:"s" %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2"><input type="date" name="date_from" class="form-control" value="{{ date_from }}"></div>
+    <div class="col-md-2"><input type="date" name="date_to" class="form-control" value="{{ date_to }}"></div>
+    <div class="col-md-1"><button type="submit" class="btn btn-primary w-100"><i class="bi bi-search"></i></button></div>
+  </form>
+</div>
+
+<div class="card-dark p-0 overflow-hidden">
+  <table class="table-dark-custom w-100">
+    <thead><tr><th>Timestamp</th><th>Asset</th><th>Action</th><th>Remarks</th><th>Performed By</th></tr></thead>
+    <tbody>
+    {% for log in logs %}
+    <tr>
+      <td style="font-size:.8rem;color:var(--text2);white-space:nowrap;">{{ log.timestamp|date:"d M Y, H:i" }}</td>
+      <td><a href="{% url 'asset_detail' log.asset.asset_id %}" style="color:var(--text);text-decoration:none;font-weight:500;">{{ log.asset.name }}</a><div style="font-size:.7rem;color:var(--muted);">{{ log.asset.asset_id }}</div></td>
+      <td>
+        <span class="status-pill" style="background:{% if log.action == 'CREATED' %}rgba(0,201,122,.15);color:var(--success){% elif log.action == 'STATUS_CHANGE' %}rgba(43,127,255,.15);color:var(--accent){% elif log.action == 'MAINTENANCE_SCHEDULED' %}rgba(245,166,35,.15);color:var(--warn){% else %}rgba(139,92,246,.15);color:#a78bfa{% endif %};">{{ log.get_action_display }}</span>
+      </td>
+      <td style="font-size:.82rem;color:var(--text2);">{{ log.remarks|default:"—" }}</td>
+      <td style="font-size:.82rem;">{% if log.performed_by %}{{ log.performed_by.get_full_name|default:log.performed_by.username }}{% else %}System{% endif %}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5" style="text-align:center;padding:40px;color:var(--muted);">No activity recorded yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if paginator.num_pages > 1 %}
+<nav class="mt-4 d-flex justify-content-center">
+  <ul class="pagination">
+    {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page_obj.previous_page_number }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);">‹</a></li>{% endif %}
+    <li class="page-item active"><span class="page-link" style="background:var(--accent);border-color:var(--accent);">{{ page_obj.number }} / {{ paginator.num_pages }}</span></li>
+    {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page_obj.next_page_number }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);">›</a></li>{% endif %}
+  </ul>
+</nav>
+{% endif %}
+{% endblock %}

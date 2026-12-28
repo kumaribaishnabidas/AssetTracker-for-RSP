@@ -1,0 +1,390 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}AssetTrack{% endblock %}</title>
+<link rel="icon" href="{% static 'assets/img/logo_icon.png' %}">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.1/font/bootstrap-icons.min.css" rel="stylesheet">
+<style>
+:root, [data-theme="dark"]{
+  --bg:#060d1a; --bg2:#0d1526; --bg3:#111f35;
+  --border:#1a2e4a; --border2:#1e3a5f;
+  --text:#e2e8f0; --text2:#8fa8c8; --muted:#4a6080;
+  --accent:#2b7fff; --accent2:#1d4ed8;
+  --success:#00c97a; --warn:#f5a623; --danger:#ff4560; --info:#06b6d4;
+  --card-glow:rgba(43,127,255,0.08);
+}
+[data-theme="light"]{
+  --bg:#f4f7fb; --bg2:#ffffff; --bg3:#eef2f8;
+  --border:#dbe4f0; --border2:#c7d5e8;
+  --text:#0f1c2e; --text2:#48597a; --muted:#8296b8;
+  --accent:#2b6fff; --accent2:#1d4ed8;
+  --success:#0e9f6e; --warn:#c2740a; --danger:#dc2b45; --info:#0891b2;
+  --card-glow:rgba(43,111,255,0.08);
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;transition:background .25s,color .25s;}
+
+/* ─── NAVBAR ─── */
+.topnav{
+  background:linear-gradient(90deg,var(--bg2) 0%,var(--bg3) 100%);
+  border-bottom:1px solid var(--border2);
+  padding:0 20px;
+  display:flex;align-items:center;justify-content:space-between;
+  height:64px; gap:14px;
+  box-shadow:0 2px 20px rgba(0,0,0,0.25);
+  position:sticky;top:0;z-index:1000;
+}
+/* Logo pinned top-left, identical position/aspect-ratio (1:1) on every page */
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;flex-shrink:0;}
+.brand-logo-img{width:38px;height:38px;border-radius:9px;object-fit:cover;box-shadow:0 0 10px rgba(43,127,255,.35);}
+.brand-text{display:flex;flex-direction:column;line-height:1.1;}
+.brand-name{font-size:1.05rem;font-weight:700;color:var(--text);letter-spacing:0.3px;}
+.brand-tag{font-size:0.62rem;color:var(--accent);letter-spacing:1.3px;text-transform:uppercase;font-weight:500;}
+
+.nav-links{display:flex;align-items:center;gap:2px;flex-wrap:wrap;}
+.nav-links a{
+  color:var(--text2);text-decoration:none;padding:6px 11px;border-radius:8px;
+  font-size:0.82rem;font-weight:500;transition:all .2s;display:flex;align-items:center;gap:5px;white-space:nowrap;
+}
+.nav-links a:hover{background:var(--bg3);color:var(--text);}
+.nav-links a.active{background:rgba(43,127,255,0.15);color:var(--accent);}
+
+/* Global search */
+.global-search{position:relative;flex:1;max-width:260px;}
+.global-search input{
+  width:100%;background:var(--bg3);border:1px solid var(--border2);color:var(--text);
+  border-radius:20px;padding:6px 14px 6px 34px;font-size:.82rem;
+}
+.global-search input:focus{outline:none;border-color:var(--accent);}
+.global-search i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:.85rem;}
+
+.nav-right{display:flex;align-items:center;gap:12px;flex-shrink:0;}
+.clock-box{text-align:right;}
+.clock-time{font-size:1.05rem;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;letter-spacing:1px;}
+.clock-date{font-size:0.62rem;color:var(--text2);letter-spacing:0.4px;}
+
+.icon-btn{
+  width:36px;height:36px;border-radius:50%;border:1px solid var(--border2);background:var(--bg3);
+  color:var(--text2);display:flex;align-items:center;justify-content:center;cursor:pointer;
+  transition:all .2s;position:relative;flex-shrink:0;
+}
+.icon-btn:hover{border-color:var(--accent);color:var(--accent);}
+.notif-dot{
+  position:absolute;top:-3px;right:-3px;background:var(--danger);color:var(--text);font-size:.6rem;font-weight:700;
+  min-width:16px;height:16px;border-radius:8px;display:flex;align-items:center;justify-content:center;
+  padding:0 3px;box-shadow:0 0 0 2px var(--bg2);
+}
+
+.user-pill{
+  display:flex;align-items:center;gap:8px;
+  background:var(--bg3);border:1px solid var(--border);
+  border-radius:20px;padding:5px 14px 5px 5px;cursor:pointer;
+  transition:border-color .2s;
+}
+.user-pill:hover{border-color:var(--accent);}
+.user-avatar{
+  width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#6366f1);
+  display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:700;color:var(--text);overflow:hidden;
+}
+.user-avatar img{width:100%;height:100%;object-fit:cover;}
+.user-name{font-size:.8rem;color:var(--text);font-weight:500;}
+.user-role{font-size:.65rem;color:var(--accent);}
+
+/* ─── LAYOUT ─── */
+.page-wrap{padding:28px 28px;max-width:1400px;margin:auto;}
+
+/* ─── CARDS ─── */
+.card-dark{
+  background:var(--bg2);border:1px solid var(--border);border-radius:14px;
+  padding:20px;transition:transform .2s,box-shadow .2s,border-color .2s;
+}
+.card-dark:hover{transform:translateY(-2px);box-shadow:0 8px 32px var(--card-glow);border-color:var(--border2);}
+
+/* ─── TABLES ─── */
+.table-dark-custom{width:100%;border-collapse:collapse;}
+.table-dark-custom thead tr{background:var(--bg3);border-bottom:2px solid var(--border2);}
+.table-dark-custom th{padding:12px 16px;font-size:.78rem;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;}
+.table-dark-custom td{padding:12px 16px;font-size:.875rem;color:var(--text);border-bottom:1px solid var(--border);}
+.table-dark-custom tbody tr:hover{background:var(--bg3);}
+
+/* ─── FORMS ─── */
+.form-control,.form-select{
+  background:var(--bg3)!important;border:1px solid var(--border2)!important;
+  color:var(--text)!important;border-radius:8px!important;
+}
+.form-control:focus,.form-select:focus{
+  border-color:var(--accent)!important;box-shadow:0 0 0 3px rgba(43,127,255,.15)!important;
+}
+.form-control::placeholder{color:var(--muted)!important;}
+.form-label{color:var(--text2);font-size:.85rem;font-weight:500;margin-bottom:5px;}
+
+/* ─── BADGES ─── */
+.badge-in-use{background:rgba(0,201,122,.15);color:var(--success);border:1px solid rgba(0,201,122,.25);}
+.badge-maint {background:rgba(245,166,35,.15);color:var(--warn);border:1px solid rgba(245,166,35,.25);}
+.badge-retired{background:rgba(74,96,128,.2);color:var(--text2);border:1px solid rgba(74,96,128,.3);}
+.badge-transf{background:rgba(43,127,255,.15);color:var(--accent);border:1px solid rgba(43,127,255,.25);}
+.status-pill{padding:3px 10px;border-radius:20px;font-size:.72rem;font-weight:600;letter-spacing:.3px;}
+
+/* ─── BUTTONS ─── */
+.btn-primary{background:var(--accent)!important;border:none!important;border-radius:8px!important;font-weight:500!important;}
+.btn-primary:hover{background:var(--accent2)!important;box-shadow:0 4px 12px rgba(43,127,255,.3)!important;}
+.btn-outline-light{border-color:var(--border2)!important;color:var(--text2)!important;border-radius:8px!important;}
+.btn-outline-light:hover{background:var(--bg3)!important;color:var(--text)!important;}
+
+/* ─── ALERTS ─── */
+.alert{border-radius:10px!important;}
+.alert-success{background:rgba(0,201,122,.1)!important;border-color:rgba(0,201,122,.25)!important;color:var(--success)!important;}
+.alert-danger {background:rgba(255,69,96,.1)!important;border-color:rgba(255,69,96,.25)!important;color:var(--danger)!important;}
+.alert-warning{background:rgba(245,166,35,.1)!important;border-color:rgba(245,166,35,.25)!important;color:var(--warn)!important;}
+.alert-info   {background:rgba(6,182,212,.1)!important;border-color:rgba(6,182,212,.25)!important;color:var(--info)!important;}
+
+/* ─── PULSE / ANIMATIONS ─── */
+@keyframes pulse-red{0%,100%{box-shadow:0 0 0 0 rgba(255,69,96,.4);}70%{box-shadow:0 0 0 6px rgba(255,69,96,0);}}
+.pulse-danger{animation:pulse-red 1.8s infinite;}
+@keyframes fadeInUp{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:translateY(0);}}
+.fade-in{animation:fadeInUp .45s ease both;}
+
+/* ─── SCROLLBAR ─── */
+::-webkit-scrollbar{width:6px;height:6px;}
+::-webkit-scrollbar-track{background:var(--bg);}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px;}
+::-webkit-scrollbar-thumb:hover{background:var(--accent);}
+
+/* ─── DROPDOWN ─── */
+.dropdown-menu{background:var(--bg3)!important;border:1px solid var(--border2)!important;border-radius:10px!important;box-shadow:0 8px 24px rgba(0,0,0,.4)!important;}
+.dropdown-item{color:var(--text2)!important;font-size:.875rem!important;}
+.dropdown-item:hover{background:var(--bg2)!important;color:var(--text)!important;}
+.dropdown-divider{border-color:var(--border)!important;}
+
+/* Notification dropdown */
+.notif-menu{width:340px;max-height:400px;overflow-y:auto;}
+.notif-item{display:flex;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border);}
+.notif-item:last-child{border-bottom:none;}
+.notif-item i{font-size:1rem;margin-top:2px;}
+.notif-item .txt{font-size:.78rem;color:var(--text2);line-height:1.35;}
+.notif-empty{padding:24px;text-align:center;color:var(--muted);font-size:.82rem;}
+
+footer{background:var(--bg2);border-top:1px solid var(--border);padding:14px;text-align:center;color:var(--muted);font-size:.78rem;margin-top:40px;}
+
+/* Workflow flowchart (dashboard) */
+.workflow-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
+.wf-step{
+  display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:8px;font-size:.75rem;font-weight:600;
+  white-space:nowrap;border:1px solid var(--border2);
+}
+.wf-green{background:rgba(0,201,122,.12);color:var(--success);}
+.wf-blue{background:rgba(43,127,255,.12);color:var(--accent);}
+.wf-warn{background:rgba(245,166,35,.12);color:var(--warn);}
+.wf-red{background:rgba(255,69,96,.12);color:var(--danger);}
+.wf-purple{background:rgba(139,92,246,.12);color:#a78bfa;}
+.wf-grey{background:rgba(74,96,128,.15);color:var(--text2);}
+.wf-arrow{color:var(--muted);font-size:.9rem;}
+.wf-arrow-or{color:var(--muted);font-size:.7rem;font-style:italic;padding:0 2px;}
+@media (max-width:900px){ .workflow-row{flex-direction:column;align-items:stretch;} .wf-arrow{transform:rotate(90deg);align-self:center;} }
+</style>
+{% block extra_css %}{% endblock %}
+</head>
+<body>
+
+<!-- NAVBAR -->
+<nav class="topnav">
+  <!-- LOGO + BRAND (top-left corner, identical position on every page) -->
+  <a class="brand" href="{% url 'dashboard' %}">
+    <img class="brand-logo-img" src="{% static 'assets/img/logo_icon.png' %}" alt="AssetTrack logo">
+    <div class="brand-text">
+      <span class="brand-name">AssetTrack</span>
+      <span class="brand-tag">Track Smart. Audit Fast.</span>
+    </div>
+  </a>
+
+  {% if request.user.is_authenticated %}
+  <!-- NAV LINKS -->
+  <div class="nav-links d-none d-xl-flex">
+    <a href="{% url 'dashboard' %}" data-i18n="nav_dashboard"       class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}"><i class="bi bi-grid-1x2"></i> <span data-i18n-text="nav_dashboard">Dashboard</span></a>
+    <a href="{% url 'asset_list' %}" data-i18n="nav_assets"      class="{% if request.resolver_match.url_name == 'asset_list' %}active{% endif %}"><i class="bi bi-box-seam"></i> <span data-i18n-text="nav_assets">Assets</span></a>
+    <a href="{% url 'scan_asset' %}"      class="{% if request.resolver_match.url_name == 'scan_asset' %}active{% endif %}"><i class="bi bi-qr-code-scan"></i> <span data-i18n-text="nav_scan">Scan</span></a>
+    <a href="{% url 'maintenance_list' %}" class="{% if request.resolver_match.url_name == 'maintenance_list' %}active{% endif %}"><i class="bi bi-tools"></i> <span data-i18n-text="nav_maintenance">Maintenance</span></a>
+    <a href="{% url 'consumables_list' %}" class="{% if request.resolver_match.url_name == 'consumables_list' %}active{% endif %}"><i class="bi bi-boxes"></i> <span data-i18n-text="nav_consumables">Consumables</span>{% if low_stock_count %}<span class="notif-dot" style="position:static;margin-left:4px;">{{ low_stock_count }}</span>{% endif %}</a>
+    <a href="{% url 'transfer_list' %}"   class="{% if 'transfer' in request.resolver_match.url_name %}active{% endif %}"><i class="bi bi-arrow-left-right"></i> <span data-i18n-text="nav_transfers">Transfers</span></a>
+    <div class="dropdown">
+      <a href="#" class="dropdown-toggle" data-bs-toggle="dropdown"><i class="bi bi-bar-chart-steps"></i> <span data-i18n-text="nav_reports">Reports</span></a>
+      <ul class="dropdown-menu">
+        <li><a class="dropdown-item" href="{% url 'department_summary' %}"><i class="bi bi-building me-2"></i>Department Summary</a></li>
+        <li><a class="dropdown-item" href="{% url 'budget_report' %}"><i class="bi bi-cash-coin me-2"></i>Budget / Cost-Centre</a></li>
+        <li><a class="dropdown-item" href="{% url 'utilization_heatmap' %}"><i class="bi bi-grid-3x3-gap-fill me-2"></i>Utilization Heatmap</a></li>
+        <li><a class="dropdown-item" href="{% url 'activity_log' %}"><i class="bi bi-journal-text me-2"></i>Activity / Audit Log</a></li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- GLOBAL SEARCH -->
+  <form class="global-search d-none d-md-block" action="{% url 'asset_list' %}" method="get">
+    <i class="bi bi-search"></i>
+    <input type="text" name="q" placeholder="Search any asset…" value="{{ request.GET.q|default:'' }}">
+  </form>
+  {% endif %}
+
+  <!-- RIGHT: CLOCK + THEME + LANGUAGE + BELL + USER -->
+  <div class="nav-right">
+    {% if request.user.is_authenticated %}
+    <div class="clock-box d-none d-md-block">
+      <div class="clock-time" id="clock-time">00:00:00</div>
+      <div class="clock-date" id="clock-date">Loading IST…</div>
+    </div>
+
+    <div class="dropdown">
+      <button class="icon-btn dropdown-toggle" data-bs-toggle="dropdown" style="border:none;font-size:.7rem;font-weight:700;" title="Language / भाषा / ଭାଷା" id="lang-btn">EN</button>
+      <ul class="dropdown-menu dropdown-menu-end">
+        <li><button class="dropdown-item lang-option" data-lang="en">English</button></li>
+        <li><button class="dropdown-item lang-option" data-lang="hi">हिन्दी (Hindi)</button></li>
+        <li><button class="dropdown-item lang-option" data-lang="or">ଓଡ଼ିଆ (Odia)</button></li>
+      </ul>
+    </div>
+
+    <button class="icon-btn" id="theme-toggle" title="Toggle light / dark mode">
+      <i class="bi bi-moon-stars" id="theme-icon"></i>
+    </button>
+
+    <div class="dropdown">
+      <button class="icon-btn dropdown-toggle" data-bs-toggle="dropdown" style="border:none;" title="Notifications">
+        <i class="bi bi-bell"></i>
+        {% if notif_total_count %}<span class="notif-dot">{{ notif_total_count }}</span>{% endif %}
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end notif-menu p-0">
+        <li><h6 class="dropdown-header px-3 pt-2">Notifications</h6></li>
+        {% for n in notif_items %}
+        <li>
+          <a class="dropdown-item notif-item" href="{% url 'asset_detail' n.asset_id %}">
+            <i class="bi {{ n.icon }} text-{{ n.color }}"></i>
+            <span class="txt">{{ n.text }}</span>
+          </a>
+        </li>
+        {% empty %}
+        <li><div class="notif-empty"><i class="bi bi-check2-circle" style="font-size:1.4rem;"></i><br>All caught up — nothing overdue.</div></li>
+        {% endfor %}
+        <li><hr class="dropdown-divider m-0"></li>
+        <li><a class="dropdown-item text-center" href="{% url 'notification_center' %}" style="font-size:.78rem;">View Notification Center{% if notif_center_unread %} ({{ notif_center_unread }} unread){% endif %} →</a></li>
+      </ul>
+    </div>
+
+    <div class="dropdown">
+      <div class="user-pill dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+        <div class="user-avatar">
+          {% if request.user.profile.profile_photo %}
+            <img src="{{ request.user.profile.profile_photo.url }}" alt="">
+          {% else %}
+            {{ request.user.first_name|first|upper }}{{ request.user.last_name|first|upper }}{% if not request.user.first_name %}{{ request.user.username|first|upper }}{% endif %}
+          {% endif %}
+        </div>
+        <div>
+          <div class="user-name">{{ request.user.get_full_name|default:request.user.username }}</div>
+          <div class="user-role">
+            {% if request.user.is_superuser %}Admin{% else %}{% if request.user.profile %}{{ request.user.profile.get_role_display }}{% else %}Staff{% endif %}{% endif %}
+          </div>
+        </div>
+      </div>
+      <ul class="dropdown-menu dropdown-menu-end">
+        <li><a class="dropdown-item" href="{% url 'profile' %}"><i class="bi bi-person me-2"></i>My Profile</a></li>
+        <li><a class="dropdown-item" href="{% url 'bulk_import' %}"><i class="bi bi-upload me-2"></i>Bulk Import Assets</a></li>
+        <li><a class="dropdown-item" href="{% url 'qr_label_bulk' %}"><i class="bi bi-printer me-2"></i>Print QR Labels</a></li>
+        <li><a class="dropdown-item" href="{% url 'notification_center' %}"><i class="bi bi-bell me-2"></i>Notification Center</a></li>
+        {% if request.user.is_superuser or request.user.profile.role == "ADMIN" %}
+        <li><a class="dropdown-item" href="{% url 'recycle_bin' %}"><i class="bi bi-trash3 me-2"></i>Recycle Bin</a></li>
+        {% endif %}
+        <li><hr class="dropdown-divider"></li>
+        <li><a class="dropdown-item text-danger" href="{% url 'logout' %}"><i class="bi bi-box-arrow-right me-2"></i>Logout</a></li>
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+</nav>
+
+<!-- MESSAGES -->
+{% if messages %}
+<div style="padding:10px 28px 0;">
+  {% for m in messages %}
+  <div class="alert alert-{{ m.tags }} alert-dismissible fade show" role="alert">
+    {{ m }}<button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert"></button>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- CONTENT -->
+<div class="page-wrap fade-in">
+  {% block content %}{% endblock %}
+</div>
+
+<footer>
+  AssetTrack &nbsp;·&nbsp; Track Smart. Audit Fast.
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/5.3.2/js/bootstrap.bundle.min.js"></script>
+<script>
+// ── Indian Standard Time clock (always IST, regardless of device timezone) ──
+const DAYS  = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const MONTHS= ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function updateClock(){
+  const now = new Date();
+  const ist = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  const t = `${String(ist.getHours()).padStart(2,'0')}:${String(ist.getMinutes()).padStart(2,'0')}:${String(ist.getSeconds()).padStart(2,'0')} IST`;
+  const d = `${DAYS[ist.getDay()]}, ${String(ist.getDate()).padStart(2,'0')} ${MONTHS[ist.getMonth()]} ${ist.getFullYear()}`;
+  const te=document.getElementById('clock-time'), de=document.getElementById('clock-date');
+  if(te) te.textContent=t;
+  if(de) de.textContent=d;
+}
+updateClock(); setInterval(updateClock,1000);
+
+// ── Light / Dark theme toggle (persisted) ──
+(function(){
+  const root = document.documentElement;
+  const icon = document.getElementById('theme-icon');
+  const saved = localStorage.getItem('assettrack-theme') || 'dark';
+  root.setAttribute('data-theme', saved);
+  if(icon) icon.className = saved === 'dark' ? 'bi bi-moon-stars' : 'bi bi-sun';
+  const btn = document.getElementById('theme-toggle');
+  if(btn){
+    btn.addEventListener('click', () => {
+      const cur = root.getAttribute('data-theme');
+      const next = cur === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      localStorage.setItem('assettrack-theme', next);
+      if(icon) icon.className = next === 'dark' ? 'bi bi-moon-stars' : 'bi bi-sun';
+    });
+  }
+})();
+// ── Language toggle: English / Hindi / Odia (client-side dictionary, no server round-trip) ──
+const I18N = {
+  en: { nav_dashboard:"Dashboard", nav_assets:"Assets", nav_scan:"Scan", nav_maintenance:"Maintenance",
+        nav_consumables:"Consumables", nav_transfers:"Transfers", nav_reports:"Reports" },
+  hi: { nav_dashboard:"डैशबोर्ड", nav_assets:"संपत्ति", nav_scan:"स्कैन", nav_maintenance:"रखरखाव",
+        nav_consumables:"उपभोज्य वस्तुएं", nav_transfers:"स्थानांतरण", nav_reports:"रिपोर्ट" },
+  or: { nav_dashboard:"ଡ୍ୟାସବୋର୍ଡ", nav_assets:"ସମ୍ପତ୍ତି", nav_scan:"ସ୍କାନ", nav_maintenance:"ରକ୍ଷଣାବେକ୍ଷଣ",
+        nav_consumables:"ଉପଭୋଗ୍ୟ ସାମଗ୍ରୀ", nav_transfers:"ସ୍ଥାନାନ୍ତର", nav_reports:"ରିପୋର୍ଟ" },
+};
+(function(){
+  const langBtn = document.getElementById('lang-btn');
+  function applyLang(lang){
+    const dict = I18N[lang] || I18N.en;
+    document.querySelectorAll('[data-i18n-text]').forEach(el => {
+      const key = el.getAttribute('data-i18n-text');
+      if(dict[key]) el.textContent = dict[key];
+    });
+    if(langBtn) langBtn.textContent = lang.toUpperCase();
+    localStorage.setItem('assettrack-lang', lang);
+    document.documentElement.setAttribute('lang', lang === 'en' ? 'en' : lang);
+  }
+  const saved = localStorage.getItem('assettrack-lang') || 'en';
+  applyLang(saved);
+  document.querySelectorAll('.lang-option').forEach(btn => {
+    btn.addEventListener('click', () => applyLang(btn.dataset.lang));
+  });
+})();
+</script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

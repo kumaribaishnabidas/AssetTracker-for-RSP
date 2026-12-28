@@ -1,0 +1,325 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Login · AssetTrack</title>
+<link rel="icon" href="{% static 'assets/img/logo_icon.png' %}">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.1/font/bootstrap-icons.min.css" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{
+  background:#060d1a;color:#e2e8f0;font-family:'Segoe UI',system-ui,sans-serif;
+  min-height:100vh;display:flex;align-items:center;justify-content:center;
+  position:relative;overflow:hidden;
+}
+/* Logo pinned top-left corner, same spot as every other page in the app */
+.corner-logo{position:fixed;top:18px;left:20px;z-index:5;display:flex;align-items:center;gap:9px;}
+.corner-logo img{width:34px;height:34px;border-radius:8px;box-shadow:0 0 10px rgba(43,127,255,.4);}
+.corner-logo span{font-weight:700;font-size:.95rem;color:#e2e8f0;}
+
+.bg-anim{position:fixed;inset:0;z-index:0;overflow:hidden;}
+.bg-anim span{position:absolute;border-radius:50%;filter:blur(80px);opacity:.12;animation:float 12s ease-in-out infinite;}
+.bg-anim span:nth-child(1){width:400px;height:400px;background:#2b7fff;top:-100px;left:-100px;animation-delay:0s;}
+.bg-anim span:nth-child(2){width:350px;height:350px;background:#6366f1;bottom:-80px;right:-80px;animation-delay:-4s;}
+.bg-anim span:nth-child(3){width:250px;height:250px;background:#0ea5e9;top:40%;right:20%;animation-delay:-8s;}
+@keyframes float{0%,100%{transform:translateY(0) scale(1);}50%{transform:translateY(-30px) scale(1.05);}}
+
+.login-wrap{position:relative;z-index:1;width:100%;max-width:420px;padding:20px;}
+@keyframes cardIn{from{opacity:0;transform:translateY(24px) scale(.97);}to{opacity:1;transform:translateY(0) scale(1);}}
+.login-card{
+  background:rgba(13,21,38,0.9);border:1px solid rgba(43,127,255,0.2);
+  border-radius:20px;padding:36px 36px 28px;backdrop-filter:blur(20px);
+  box-shadow:0 24px 60px rgba(0,0,0,0.5),0 0 0 1px rgba(255,255,255,.04);
+  animation:cardIn .5s cubic-bezier(.2,.8,.3,1) both;
+}
+@keyframes shake{10%,90%{transform:translateX(-1px);}20%,80%{transform:translateX(2px);}30%,50%,70%{transform:translateX(-4px);}40%,60%{transform:translateX(4px);}}
+.shake{animation:shake .5s;}
+
+.logo-area{text-align:center;margin-bottom:24px;}
+.logo-area img{width:56px;height:56px;border-radius:13px;box-shadow:0 0 18px rgba(43,127,255,.45);}
+.logo-area h2{font-size:1.35rem;font-weight:700;color:#e2e8f0;margin-top:12px;letter-spacing:0.3px;}
+.logo-area p{font-size:.75rem;color:#2b7fff;letter-spacing:2px;text-transform:uppercase;font-weight:500;}
+
+.form-group{margin-bottom:16px;position:relative;}
+.input-label{font-size:.78rem;color:#8fa8c8;font-weight:500;margin-bottom:6px;display:block;letter-spacing:.3px;}
+.input-wrap{position:relative;}
+.input-icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#4a6080;font-size:.9rem;pointer-events:none;}
+.dark-input{
+  width:100%;background:#111f35;border:1px solid #1a2e4a;color:#e2e8f0;
+  border-radius:10px;padding:11px 14px 11px 40px;font-size:.875rem;outline:none;
+  transition:border-color .2s,box-shadow .2s;
+}
+.dark-input::placeholder{color:#2e4060;}
+.dark-input:focus{border-color:#2b7fff;box-shadow:0 0 0 3px rgba(43,127,255,.15);}
+
+/* Employee-ID suggestion popup (shows matching names above the input as they type) */
+.suggest-box{
+  position:absolute;bottom:calc(100% + 6px);left:0;right:0;background:#111f35;
+  border:1px solid #1e3a5f;border-radius:10px;overflow:hidden;z-index:20;
+  box-shadow:0 8px 24px rgba(0,0,0,.4);display:none;
+}
+.suggest-box.show{display:block;animation:fadeDown .2s ease both;}
+@keyframes fadeDown{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:translateY(0);}}
+.suggest-item{padding:9px 14px;font-size:.8rem;color:#8fa8c8;cursor:pointer;display:flex;justify-content:space-between;}
+.suggest-item:hover{background:#0d1526;color:#e2e8f0;}
+.suggest-item b{color:#e2e8f0;}
+
+.remember-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:6px;}
+.check-label{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.8rem;color:#8fa8c8;}
+.check-label input[type=checkbox]{width:16px;height:16px;accent-color:#2b7fff;cursor:pointer;}
+
+.btn-login{
+  width:100%;background:linear-gradient(135deg,#2b7fff,#1d4ed8);color:#fff;border:none;
+  border-radius:10px;padding:13px;font-size:.95rem;font-weight:600;cursor:pointer;
+  transition:all .2s;letter-spacing:.3px;box-shadow:0 4px 16px rgba(43,127,255,.3);
+}
+.btn-login:hover{transform:translateY(-1px);box-shadow:0 8px 24px rgba(43,127,255,.4);}
+.btn-login:active{transform:translateY(0);}
+
+.fast-signin{display:flex;gap:10px;margin:18px 0;}
+.fast-btn{
+  flex:1;background:#0d1526;border:1px solid #1a2e4a;color:#8fa8c8;border-radius:10px;
+  padding:10px;font-size:.78rem;text-align:center;cursor:pointer;transition:all .2s;
+}
+.fast-btn:hover{border-color:#2b7fff;color:#e2e8f0;}
+.fast-btn i{display:block;font-size:1.1rem;margin-bottom:3px;}
+
+.error-box{
+  background:rgba(255,69,96,.1);border:1px solid rgba(255,69,96,.25);color:#ff4560;
+  border-radius:10px;padding:10px 14px;font-size:.82rem;margin-bottom:18px;display:flex;align-items:center;gap:8px;
+}
+.bottom-links{display:flex;justify-content:space-between;font-size:.78rem;margin-top:6px;}
+.bottom-links a{color:#8fa8c8;text-decoration:none;}
+.bottom-links a:hover{color:#2b7fff;}
+.footer-note{text-align:center;margin-top:22px;font-size:.7rem;color:#2e4060;line-height:1.6;}
+.divider{border:none;border-top:1px solid #1a2e4a;margin:18px 0;}
+</style>
+</head>
+<body>
+<div class="corner-logo">
+  <img src="{% static 'assets/img/logo_icon.png' %}" alt="AssetTrack">
+  <span>AssetTrack</span>
+</div>
+<div class="bg-anim"><span></span><span></span><span></span></div>
+
+<div class="login-wrap">
+  <div class="login-card" id="login-card">
+    <div class="logo-area">
+      <img src="{% static 'assets/img/logo_icon.png' %}" alt="AssetTrack logo">
+      <h2>AssetTrack</h2>
+      <p>Track Smart. Audit Fast.</p>
+    </div>
+
+    {% if error %}
+    <div class="error-box"><i class="bi bi-exclamation-circle-fill"></i> {{ error }}</div>
+    {% endif %}
+    {% if messages %}
+      {% for m in messages %}<div class="error-box" style="background:rgba(0,201,122,.1);border-color:rgba(0,201,122,.25);color:#00c97a;"><i class="bi bi-check-circle-fill"></i> {{ m }}</div>{% endfor %}
+    {% endif %}
+
+    <form method="post" autocomplete="on" id="login-form">
+      {% csrf_token %}
+      <div class="form-group">
+        <label class="input-label">Employee ID</label>
+        <div class="input-wrap">
+          <i class="bi bi-person-badge input-icon"></i>
+          <input type="text" name="employee_id" id="emp-input" class="dark-input" placeholder="e.g. RSP-EMP-001" autocomplete="off" required>
+          <div class="suggest-box" id="suggest-box"></div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="input-label">Email Address</label>
+        <div class="input-wrap">
+          <i class="bi bi-envelope input-icon"></i>
+          <input type="email" name="email" class="dark-input" placeholder="your.email@example.com" required>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="input-label">Password</label>
+        <div class="input-wrap">
+          <i class="bi bi-lock input-icon"></i>
+          <input type="password" name="password" id="pwd" class="dark-input" placeholder="••••••••" required>
+        </div>
+      </div>
+
+      <div class="remember-row">
+        <label class="check-label">
+          <input type="checkbox" name="remember_me"> Remember me for 100 days
+        </label>
+        <button type="button" onclick="togglePwd()" style="background:none;border:none;color:#4a6080;font-size:.75rem;cursor:pointer;padding:0;">
+          <i class="bi bi-eye" id="eye-icon"></i> Show
+        </button>
+      </div>
+
+      <button type="submit" class="btn-login">
+        <i class="bi bi-box-arrow-in-right me-2"></i>Sign In
+      </button>
+
+      <div class="bottom-links">
+        <a href="{% url 'register' %}"><i class="bi bi-person-plus me-1"></i>Create account</a>
+        <a href="{% url 'password_reset' %}"><i class="bi bi-question-circle me-1"></i>Forgot password?</a>
+      </div>
+    </form>
+
+    <div class="fast-signin">
+      <div class="fast-btn" id="passkey-btn"><i class="bi bi-fingerprint"></i>Passkey</div>
+      <div class="fast-btn" id="face-btn"><i class="bi bi-camera"></i>Face Sign-In</div>
+    </div>
+
+    <hr class="divider">
+    <div class="footer-note">
+      Authorised personnel only &nbsp;·&nbsp; AssetTrack Asset Management System
+    </div>
+  </div>
+</div>
+
+<!-- hidden camera element for face sign-in -->
+<video id="face-video" autoplay playsinline style="display:none;width:1px;height:1px;"></video>
+<canvas id="face-canvas" style="display:none;"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+<script>
+function togglePwd(){
+  const p=document.getElementById('pwd'),e=document.getElementById('eye-icon');
+  if(p.type==='password'){p.type='text';e.className='bi bi-eye-slash';}
+  else{p.type='password';e.className='bi bi-eye';}
+}
+
+// ── Success/failure sound feedback (synthesised, no external audio file needed) ──
+function beep(freq, dur, type){
+  try{
+    const ctxA = new (window.AudioContext||window.webkitAudioContext)();
+    const osc = ctxA.createOscillator(), gain = ctxA.createGain();
+    osc.type = type||'sine'; osc.frequency.value = freq;
+    osc.connect(gain); gain.connect(ctxA.destination);
+    gain.gain.setValueAtTime(0.08, ctxA.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctxA.currentTime + dur);
+    osc.start(); osc.stop(ctxA.currentTime + dur);
+  }catch(e){}
+}
+
+{% if error %}
+document.getElementById('login-card').classList.add('shake');
+beep(180, .35, 'sawtooth');
+{% endif %}
+
+document.getElementById('login-form').addEventListener('submit', function(){
+  beep(660, .12, 'sine');
+});
+
+// ── Employee-ID autosuggest: shows matching IDs/names as the person types ──
+const empInput = document.getElementById('emp-input');
+const suggestBox = document.getElementById('suggest-box');
+let suggestTimer;
+empInput.addEventListener('input', function(){
+  clearTimeout(suggestTimer);
+  const q = this.value.trim();
+  if(q.length < 1){ suggestBox.classList.remove('show'); return; }
+  suggestTimer = setTimeout(() => {
+    fetch(`/api/employee-suggest/?q=${encodeURIComponent(q)}`)
+      .then(r => r.json())
+      .then(data => {
+        if(!data.results || !data.results.length){ suggestBox.classList.remove('show'); return; }
+        suggestBox.innerHTML = data.results.map(r =>
+          `<div class="suggest-item" data-id="${r.employee_id}"><b>${r.employee_id}</b><span>${r.name}</span></div>`
+        ).join('');
+        suggestBox.classList.add('show');
+      }).catch(()=>{});
+  }, 200);
+});
+suggestBox.addEventListener('click', function(e){
+  const item = e.target.closest('.suggest-item');
+  if(item){ empInput.value = item.dataset.id; suggestBox.classList.remove('show'); }
+});
+document.addEventListener('click', function(e){
+  if(!e.target.closest('.form-group')) suggestBox.classList.remove('show');
+});
+
+// ── Real passkey sign-in: needs the Employee ID first (to look up which credential to
+// challenge), then runs the actual WebAuthn assertion ceremony and verifies it server-side ──
+function b64urlToBuf(s){
+  s = s.replace(/-/g,'+').replace(/_/g,'/');
+  while(s.length % 4) s += '=';
+  return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+}
+function bufToB64url(buf){
+  return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function csrfToken(){
+  return document.querySelector('[name=csrfmiddlewaretoken]').value;
+}
+
+document.getElementById('passkey-btn').addEventListener('click', async () => {
+  if(!window.PublicKeyCredential){ alert('Passkeys are not supported in this browser.'); return; }
+  const employeeId = empInput.value.trim();
+  if(!employeeId){ alert('Type your Employee ID above first, then tap Passkey.'); empInput.focus(); return; }
+  try{
+    const optsResp = await fetch(`/api/passkey/login-options/?employee_id=${encodeURIComponent(employeeId)}`);
+    const opts = await optsResp.json();
+    if(!opts.ok){ alert(opts.error || 'No passkey registered for this Employee ID yet. Set one up from your Profile page after signing in normally once.'); return; }
+
+    const publicKey = {
+      challenge: b64urlToBuf(opts.challenge),
+      allowCredentials: opts.allowCredentials.map(c => ({ type: c.type, id: b64urlToBuf(c.id) })),
+      userVerification: opts.userVerification,
+      timeout: opts.timeout,
+    };
+    const assertion = await navigator.credentials.get({ publicKey });
+    const resp = await fetch('/api/passkey/login-verify/', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+      body: JSON.stringify({
+        authenticator_data: bufToB64url(assertion.response.authenticatorData),
+        client_data_json: bufToB64url(assertion.response.clientDataJSON),
+        signature: bufToB64url(assertion.response.signature),
+      }),
+    });
+    const result = await resp.json();
+    if(result.ok){ beep(880, .15); window.location.href = result.redirect || '/'; }
+    else{ document.getElementById('login-card').classList.add('shake'); beep(180,.35,'sawtooth'); alert(result.error || 'Passkey sign-in failed.'); }
+  }catch(e){ alert('Passkey sign-in was cancelled or is unavailable on this device.'); }
+});
+
+// ── Real face sign-in using face-api.js (loaded from CDN), computing an actual descriptor
+// in the browser and sending only the numeric vector — never the image itself ──
+const FACE_MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
+let faceModelsLoaded = false;
+async function loadFaceApiModels(){
+  if(faceModelsLoaded) return;
+  await faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL);
+  await faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODEL_URL);
+  await faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URL);
+  faceModelsLoaded = true;
+}
+
+document.getElementById('face-btn').addEventListener('click', async () => {
+  const video = document.getElementById('face-video');
+  try{
+    await loadFaceApiModels();
+    const stream = await navigator.mediaDevices.getUserMedia({ video: {} });
+    video.srcObject = stream;
+    await new Promise(r => video.onloadedmetadata = () => { video.play(); r(); });
+    await new Promise(r => setTimeout(r, 500));
+
+    const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+      .withFaceLandmarks().withFaceDescriptor();
+    stream.getTracks().forEach(t => t.stop());
+
+    if(!detection){ alert('No face detected — try again facing the camera in good lighting.'); return; }
+
+    const resp = await fetch('/api/face/login-verify/', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+      body: JSON.stringify({ descriptor: Array.from(detection.descriptor) }),
+    });
+    const result = await resp.json();
+    if(result.ok){ beep(880, .15); window.location.href = result.redirect || '/'; }
+    else{ document.getElementById('login-card').classList.add('shake'); beep(180,.35,'sawtooth'); alert(result.error || 'Face not recognised.'); }
+  }catch(e){
+    alert('Camera unavailable, or your face has not been enrolled yet (do this from your Profile page after signing in normally once).');
+  }
+});
+</script>
+</body>
+</html>

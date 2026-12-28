@@ -1,0 +1,106 @@
+{% extends "assets/base.html" %}
+{% block title %}Assets · AssetTrack{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+  <div><h4 style="font-weight:700;color:var(--text);margin-bottom:2px;">Asset Register</h4>
+    <div style="color:var(--text2);font-size:.82rem;">{{ total_matching }} asset(s) found · page {{ page_obj.number }} of {{ paginator.num_pages }}</div></div>
+  <div class="d-flex gap-2">
+    <a href="?{{ request.GET.urlencode }}&export=csv" class="btn btn-sm btn-outline-light"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
+    <a href="?{{ request.GET.urlencode }}&export=pdf" class="btn btn-sm btn-outline-light"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
+    <a href="{% url 'bulk_import' %}" class="btn btn-sm btn-outline-light"><i class="bi bi-upload me-1"></i>Bulk Import</a>
+    <a href="{% url 'asset_add' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>Add Asset</a>
+  </div>
+</div>
+
+<div class="card-dark mb-4">
+  <form method="get" class="row g-2 align-items-end">
+    <div class="col-md-4"><input type="text" name="q" class="form-control" placeholder="Search ID, name, location..." value="{{ q }}"></div>
+    <div class="col-md-3">
+      <select name="status" class="form-select">
+        <option value="">All Statuses</option>
+        {% for v,l in status_choices %}<option value="{{ v }}" {% if selected_status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <select name="department" class="form-select">
+        <option value="">All Departments</option>
+        {% for d in departments %}<option value="{{ d.id }}" {% if selected_dept == d.id|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2"><button type="submit" class="btn btn-primary w-100"><i class="bi bi-search me-1"></i>Filter</button></div>
+  </form>
+</div>
+
+<div class="card-dark p-0 overflow-hidden">
+  <table class="table-dark-custom w-100">
+    <thead><tr>
+      <th></th><th>Asset ID</th><th>Name</th><th>Category</th><th>Department</th>
+      <th>Location</th><th>Status</th><th>Maintenance</th><th>Warranty</th><th>Actions</th>
+    </tr></thead>
+    <tbody>
+    {% for a in assets %}
+    <tr class="fade-in">
+      <td style="width:34px;">
+        <i class="bi {% if a.category == 'MACHINERY' %}bi-gear-fill c-blue{% elif a.category == 'IT_EQUIPMENT' %}bi-laptop c-info{% elif a.category == 'TOOL' %}bi-tools c-warn{% elif a.category == 'FURNITURE' %}bi-door-closed c-purple{% else %}bi-box-seam c-green{% endif %}" style="font-size:1.05rem;"></i>
+      </td>
+      <td><code style="color:var(--accent);font-size:.8rem;">{{ a.asset_id }}</code></td>
+      <td style="font-weight:500;color:var(--text);">{{ a.name }}</td>
+      <td style="color:var(--text2);font-size:.82rem;">{{ a.get_category_display }}</td>
+      <td style="font-size:.82rem;">{{ a.department|default:"—" }}</td>
+      <td style="font-size:.82rem;color:var(--text2);">{{ a.location|default:"—" }}</td>
+      <td>
+        {% if a.status == "IN_USE" %}<span class="status-pill badge-in-use">In Use</span>
+        {% elif a.status == "MAINTENANCE" %}<span class="status-pill badge-maint">Maintenance</span>
+        {% elif a.status == "RETIRED" %}<span class="status-pill badge-retired">Retired</span>
+        {% else %}<span class="status-pill badge-transf">Transferred</span>{% endif %}
+      </td>
+      <td>
+        {% if a.is_maintenance_overdue %}<span style="color:var(--danger);font-size:.75rem;font-weight:600;"><i class="bi bi-exclamation-circle me-1"></i>OVERDUE</span>
+        {% elif a.next_maintenance_date %}<span style="color:var(--warn);font-size:.75rem;">{{ a.next_maintenance_date|date:"d M Y" }}</span>
+        {% else %}<span style="color:var(--muted);font-size:.75rem;">Not scheduled</span>{% endif %}
+      </td>
+      <td>
+        {% if a.is_warranty_expired %}<span style="color:var(--danger);font-size:.75rem;">Expired</span>
+        {% elif a.warranty_expiring_soon %}<span style="color:var(--warn);font-size:.75rem;">Expiring soon</span>
+        {% elif a.warranty_expiry_date %}<span style="color:var(--text2);font-size:.75rem;">{{ a.warranty_expiry_date|date:"d M Y" }}</span>
+        {% else %}<span style="color:var(--muted);font-size:.75rem;">—</span>{% endif %}
+      </td>
+      <td>
+        <div class="d-flex gap-1">
+          <a href="{% url 'asset_detail' a.asset_id %}" class="btn btn-sm" style="background:rgba(43,127,255,.15);color:#60a5fa;border:none;font-size:.75rem;padding:4px 8px;border-radius:6px;"><i class="bi bi-eye"></i></a>
+          <a href="{% url 'qr_label' a.asset_id %}" class="btn btn-sm" style="background:rgba(0,201,122,.1);color:#00c97a;border:none;font-size:.75rem;padding:4px 8px;border-radius:6px;" target="_blank"><i class="bi bi-qr-code"></i></a>
+        </div>
+      </td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="9" style="text-align:center;padding:40px;color:var(--muted);">
+      <i class="bi bi-inbox" style="font-size:2rem;display:block;margin-bottom:8px;"></i>No assets found.
+    </td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- PAGINATION -->
+{% if paginator.num_pages > 1 %}
+<nav class="mt-4 d-flex justify-content-center">
+  <ul class="pagination">
+    {% if page_obj.has_previous %}
+      <li class="page-item"><a class="page-link" href="?{{ querystring }}&page=1" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);">«</a></li>
+      <li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page_obj.previous_page_number }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);">‹</a></li>
+    {% endif %}
+    {% for num in paginator.page_range %}
+      {% if num == page_obj.number %}
+        <li class="page-item active"><span class="page-link" style="background:var(--accent);border-color:var(--accent);">{{ num }}</span></li>
+      {% elif num > page_obj.number|add:"-3" and num < page_obj.number|add:"3" %}
+        <li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ num }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);">{{ num }}</a></li>
+      {% endif %}
+    {% endfor %}
+    {% if page_obj.has_next %}
+      <li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page_obj.next_page_number }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);">›</a></li>
+      <li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ paginator.num_pages }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);">»</a></li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,109 @@
+{% extends "assets/base.html" %}
+{% block title %}Maintenance · AssetTrack{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div><h4 style="font-weight:700;color:var(--text);margin-bottom:2px;"><i class="bi bi-tools me-2 c-warn"></i>Maintenance & Warranty Schedule</h4>
+    <div style="color:var(--text2);font-size:.82rem;">Overdue, upcoming, and this month's maintenance at a glance — plus warranty status.</div></div>
+</div>
+
+{% if overdue %}
+<div style="margin-bottom:8px;font-size:.75rem;font-weight:600;color:var(--danger);text-transform:uppercase;letter-spacing:.8px;"><i class="bi bi-exclamation-triangle me-1"></i>Overdue ({{ overdue|length }})</div>
+<div class="card-dark mb-4 p-0 overflow-hidden">
+  <table class="table-dark-custom w-100">
+    <thead><tr><th>Asset ID</th><th>Name</th><th>Department</th><th>Location</th><th>Due Date</th><th>Status</th><th></th></tr></thead>
+    <tbody>{% for a in overdue %}<tr>
+      <td><code style="color:var(--accent);">{{ a.asset_id }}</code></td>
+      <td style="font-weight:500;color:var(--text);">{{ a.name }}</td>
+      <td style="font-size:.82rem;">{{ a.department|default:"—" }}</td>
+      <td style="font-size:.82rem;color:var(--text2);">{{ a.location|default:"—" }}</td>
+      <td style="color:var(--danger);font-weight:600;">{{ a.next_maintenance_date|date:"d M Y" }}</td>
+      <td><span class="status-pill" style="background:rgba(255,69,96,.15);color:var(--danger);border:1px solid rgba(255,69,96,.25);">Overdue</span></td>
+      <td><a href="{% url 'asset_detail' a.asset_id %}" class="btn btn-sm" style="background:rgba(43,127,255,.15);color:#60a5fa;border:none;font-size:.75rem;">View</a></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+
+<!-- THIS MONTH — WEEK-WISE BREAKDOWN -->
+<div style="margin-bottom:8px;font-size:.75rem;font-weight:600;color:var(--info);text-transform:uppercase;letter-spacing:.8px;"><i class="bi bi-calendar-range me-1"></i>Complete This-Month Maintenance Plan ({{ month_total }})</div>
+<div class="row g-3 mb-4">
+  {% for label, week_assets in month_weeks %}
+  <div class="col-md-6 col-xl-3">
+    <div class="card-dark h-100">
+      <div style="font-size:.72rem;font-weight:600;color:var(--accent);margin-bottom:10px;">{{ label }}</div>
+      {% for a in week_assets %}
+      <div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:.78rem;">
+        <a href="{% url 'asset_detail' a.asset_id %}" style="color:var(--text);text-decoration:none;font-weight:500;">{{ a.name }}</a>
+        <div style="color:var(--muted);font-size:.7rem;">{{ a.asset_id }} · {{ a.next_maintenance_date|date:"d M" }}</div>
+      </div>
+      {% empty %}
+      <div style="color:var(--muted);font-size:.75rem;padding:12px 0;text-align:center;">No maintenance scheduled</div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if due_soon %}
+<div style="margin-bottom:8px;font-size:.75rem;font-weight:600;color:var(--warn);text-transform:uppercase;letter-spacing:.8px;"><i class="bi bi-clock me-1"></i>Due This Week ({{ due_soon|length }})</div>
+<div class="card-dark mb-4 p-0 overflow-hidden">
+  <table class="table-dark-custom w-100">
+    <thead><tr><th>Asset ID</th><th>Name</th><th>Department</th><th>Due Date</th><th>Notes</th><th></th></tr></thead>
+    <tbody>{% for a in due_soon %}<tr>
+      <td><code style="color:var(--accent);">{{ a.asset_id }}</code></td>
+      <td style="font-weight:500;color:var(--text);">{{ a.name }}</td>
+      <td style="font-size:.82rem;">{{ a.department|default:"—" }}</td>
+      <td style="color:var(--warn);font-weight:600;">{{ a.next_maintenance_date|date:"d M Y" }}</td>
+      <td style="font-size:.78rem;color:var(--text2);">{{ a.maintenance_notes|truncatechars:40|default:"—" }}</td>
+      <td><a href="{% url 'asset_detail' a.asset_id %}" class="btn btn-sm" style="background:rgba(43,127,255,.15);color:#60a5fa;border:none;font-size:.75rem;">Update</a></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+
+<!-- WARRANTY -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-6">
+    <div style="margin-bottom:8px;font-size:.75rem;font-weight:600;color:var(--warn);text-transform:uppercase;letter-spacing:.8px;"><i class="bi bi-shield-exclamation me-1"></i>Warranty Expiring Soon ({{ warranty_expiring|length }})</div>
+    <div class="card-dark p-0 overflow-hidden">
+      <table class="table-dark-custom w-100">
+        <thead><tr><th>Asset</th><th>Department</th><th>Expires</th></tr></thead>
+        <tbody>{% for a in warranty_expiring %}<tr>
+          <td><a href="{% url 'asset_detail' a.asset_id %}" style="color:var(--text);text-decoration:none;font-weight:500;">{{ a.name }}</a><div style="font-size:.7rem;color:var(--muted);">{{ a.asset_id }}</div></td>
+          <td style="font-size:.82rem;">{{ a.department|default:"—" }}</td>
+          <td style="color:var(--warn);font-weight:600;">{{ a.warranty_expiry_date|date:"d M Y" }}</td>
+        </tr>{% empty %}<tr><td colspan="3" style="text-align:center;padding:20px;color:var(--muted);">None expiring in the next 30 days.</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div style="margin-bottom:8px;font-size:.75rem;font-weight:600;color:var(--danger);text-transform:uppercase;letter-spacing:.8px;"><i class="bi bi-shield-x me-1"></i>Warranty Expired ({{ warranty_expired|length }})</div>
+    <div class="card-dark p-0 overflow-hidden">
+      <table class="table-dark-custom w-100">
+        <thead><tr><th>Asset</th><th>Department</th><th>Expired</th></tr></thead>
+        <tbody>{% for a in warranty_expired %}<tr>
+          <td><a href="{% url 'asset_detail' a.asset_id %}" style="color:var(--text);text-decoration:none;font-weight:500;">{{ a.name }}</a><div style="font-size:.7rem;color:var(--muted);">{{ a.asset_id }}</div></td>
+          <td style="font-size:.82rem;">{{ a.department|default:"—" }}</td>
+          <td style="color:var(--danger);font-weight:600;">{{ a.warranty_expiry_date|date:"d M Y" }}</td>
+        </tr>{% empty %}<tr><td colspan="3" style="text-align:center;padding:20px;color:var(--muted);">No expired warranties.</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div style="margin-bottom:8px;font-size:.75rem;font-weight:600;color:var(--success);text-transform:uppercase;letter-spacing:.8px;"><i class="bi bi-calendar-check me-1"></i>Scheduled Beyond 30 Days ({{ scheduled|length }})</div>
+<div class="card-dark p-0 overflow-hidden">
+  <table class="table-dark-custom w-100">
+    <thead><tr><th>Asset ID</th><th>Name</th><th>Department</th><th>Location</th><th>Next Maintenance</th><th>Notes</th><th></th></tr></thead>
+    <tbody>{% for a in scheduled %}<tr>
+      <td><code style="color:var(--accent);">{{ a.asset_id }}</code></td>
+      <td style="font-weight:500;color:var(--text);">{{ a.name }}</td>
+      <td style="font-size:.82rem;">{{ a.department|default:"—" }}</td>
+      <td style="font-size:.82rem;color:var(--text2);">{{ a.location|default:"—" }}</td>
+      <td style="color:var(--success);">{{ a.next_maintenance_date|date:"d M Y" }}</td>
+      <td style="font-size:.78rem;color:var(--text2);">{{ a.maintenance_notes|truncatechars:40|default:"—" }}</td>
+      <td><a href="{% url 'asset_detail' a.asset_id %}" class="btn btn-sm" style="background:rgba(43,127,255,.15);color:#60a5fa;border:none;font-size:.75rem;">View</a></td>
+    </tr>{% empty %}<tr><td colspan="7" style="text-align:center;padding:30px;color:var(--muted);">No further maintenance scheduled.</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endblock %}

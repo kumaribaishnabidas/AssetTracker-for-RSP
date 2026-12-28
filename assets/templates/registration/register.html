@@ -1,0 +1,63 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Register · AssetTrack</title>
+<link rel="icon" href="{% static 'assets/img/logo_icon.png' %}">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.1/font/bootstrap-icons.min.css" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:#060d1a;color:#e2e8f0;font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;padding:40px 16px;}
+.corner-logo{position:fixed;top:18px;left:20px;z-index:5;display:flex;align-items:center;gap:9px;}
+.corner-logo img{width:34px;height:34px;border-radius:8px;box-shadow:0 0 10px rgba(43,127,255,.4);}
+.corner-logo span{font-weight:700;font-size:.95rem;color:#e2e8f0;}
+.wrap{max-width:520px;margin:60px auto 0;}
+@keyframes cardIn{from{opacity:0;transform:translateY(24px);}to{opacity:1;transform:translateY(0);}}
+.card{background:rgba(13,21,38,0.9);border:1px solid rgba(43,127,255,0.2);border-radius:18px;padding:32px;animation:cardIn .45s ease both;}
+h2{font-weight:700;text-align:center;margin-bottom:2px;}
+.tag{text-align:center;color:#2b7fff;font-size:.75rem;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:22px;}
+label{font-size:.8rem;color:#8fa8c8;margin-bottom:5px;display:block;}
+.form-control,.form-select{background:#111f35!important;border:1px solid #1a2e4a!important;color:#e2e8f0!important;border-radius:8px!important;}
+.form-control:focus,.form-select:focus{border-color:#2b7fff!important;box-shadow:0 0 0 3px rgba(43,127,255,.15)!important;}
+.errorlist{color:#ff4560;font-size:.75rem;list-style:none;margin-top:4px;}
+.btn-reg{width:100%;background:linear-gradient(135deg,#2b7fff,#1d4ed8);color:#fff;border:none;border-radius:10px;padding:12px;font-weight:600;margin-top:10px;}
+.foot{text-align:center;margin-top:16px;font-size:.82rem;color:#8fa8c8;}
+.foot a{color:#2b7fff;text-decoration:none;}
+</style>
+</head>
+<body>
+<div class="corner-logo"><img src="{% static 'assets/img/logo_icon.png' %}" alt=""><span>AssetTrack</span></div>
+<div class="wrap">
+  <div class="card">
+    <h2>Create Your Account</h2>
+    <div class="tag">Register, then sign in</div>
+
+    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      <div class="row g-2 mb-3">
+        <div class="col-6"><label>First Name</label>{{ form.first_name }}{{ form.first_name.errors }}</div>
+        <div class="col-6"><label>Last Name</label>{{ form.last_name }}{{ form.last_name.errors }}</div>
+      </div>
+      <div class="mb-3"><label>Employee ID</label>{{ form.employee_id }}{{ form.employee_id.errors }}</div>
+      <div class="mb-3"><label>Email Address</label>{{ form.email }}{{ form.email.errors }}</div>
+      <div class="row g-2 mb-3">
+        <div class="col-6"><label>Department</label>{{ form.department }}</div>
+        <div class="col-6"><label>Phone</label>{{ form.phone }}</div>
+      </div>
+      <div class="mb-3"><label>Profile Photo (optional)</label>{{ form.profile_photo }}</div>
+      <div class="row g-2 mb-3">
+        <div class="col-6"><label>Password</label>{{ form.password1 }}{{ form.password1.errors }}</div>
+        <div class="col-6"><label>Confirm Password</label>{{ form.password2 }}{{ form.password2.errors }}</div>
+      </div>
+      <button type="submit" class="btn-reg"><i class="bi bi-person-check me-1"></i>Register</button>
+    </form>
+    <div class="foot">Already have an account? <a href="{% url 'login' %}">Sign in</a></div>
+  </div>
+</div>
+</body>
+</html>
