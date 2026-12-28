@@ -5,6 +5,7 @@ from rest_framework.routers import DefaultRouter
 from .api_views import (
     AssetLogViewSet,
     AssetViewSet,
+    BulkAssetImportView,
     ConsumableViewSet,
     CustomAuthToken,
     VerifyAuthTokenOTP,
@@ -32,6 +33,7 @@ urlpatterns = [
     path("auth/token/verify/", VerifyAuthTokenOTP.as_view(), name="api-token-verify"),
     path("dashboard/stats/", DashboardStatsView.as_view(), name="api-dashboard-stats"),
     path("maintenance/overview/", MaintenanceOverviewView.as_view(), name="api-maintenance-overview"),
+    path("assets/import/", BulkAssetImportView.as_view(), name="api-assets-import"),
     path("reports/overview/", ReportsOverviewView.as_view(), name="api-reports-overview"),
     path("realtime/events/", RealtimeEventsView.as_view(), name="api-realtime-events"),
     path("", include(router.urls)),
