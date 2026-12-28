@@ -125,7 +125,7 @@ export default function Layout() {
         {mobileOpen && (
           <nav className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
             <div className="flex flex-col gap-1">
-              {links.map((link) => (
+              {visibleLinks.map((link) => (
                 <NavLink
                   key={link.to}
                   to={link.to}
