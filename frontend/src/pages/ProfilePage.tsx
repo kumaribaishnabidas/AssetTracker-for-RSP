@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../services/api";
 import type { CurrentProfile, Department } from "../types";
+import { creationOptions, serializeRegistration } from "../services/webauthn";
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState<CurrentProfile | null>(null);
@@ -13,6 +14,7 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -35,6 +37,24 @@ export default function ProfilePage() {
     finally { setSaving(false); }
   };
 
+  const setupPasskey = async () => {
+    setError(null); setNotice(null); setPasskeyBusy(true);
+    try {
+      if (!window.PublicKeyCredential) throw new Error("This browser does not support passkeys.");
+      const options = await api.passkeyRegistrationOptions();
+      const credential = await navigator.credentials.create({
+        publicKey: creationOptions(options as Parameters<typeof creationOptions>[0]),
+      });
+      if (!(credential instanceof PublicKeyCredential)) throw new Error("Passkey setup was cancelled.");
+      await api.verifyPasskeyRegistration(options.challenge_token, serializeRegistration(credential));
+      const updated = await api.profile();
+      setProfile(updated);
+      setNotice("Passkey registered on this device.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Passkey setup failed.");
+    } finally { setPasskeyBusy(false); }
+  };
+
   if (loading) return <p className="text-sm text-slate-500">Loading profile…</p>;
   if (!profile) return <div role="alert" className="text-sm text-red-700">{error || "Profile unavailable."}</div>;
 
@@ -50,6 +70,10 @@ export default function ProfilePage() {
         <div><p className="text-xs text-slate-500">Username</p><p className="font-semibold text-slate-900">{profile.username}</p></div>
         <div><p className="text-xs text-slate-500">Passkey configured</p><p className="font-semibold text-slate-900">{profile.has_passkey ? "Yes" : "No"}</p></div>
       </div>
+    </section>
+    <section className="card flex flex-wrap items-center justify-between gap-3">
+      <div><h2 className="font-semibold text-slate-900">Passkey sign-in</h2><p className="text-xs text-slate-500">Register a device passkey. Email OTP remains required after passkey verification.</p></div>
+      <button type="button" className="btn-secondary btn-sm" disabled={passkeyBusy} onClick={() => void setupPasskey()}>{passkeyBusy ? "Setting up…" : profile.has_passkey ? "Replace passkey" : "Set up passkey"}</button>
     </section>
     <form onSubmit={(event) => void save(event)} className="card grid gap-4 sm:grid-cols-2">
       <label className="text-sm"><span className="mb-1 block text-slate-600">First name</span><input className="input w-full" value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={150} /></label>
