@@ -206,10 +206,11 @@ class TestDjangoViewsPermissionHardening:
         asset.refresh_from_db()
         assert asset.status == "IN_USE"
 
-    def test_dashboard_renders_for_authenticated_user(self, client, staff_user):
+    def test_dashboard_redirects_to_react_for_authenticated_user(self, client, staff_user):
         client.force_login(staff_user)
         response = client.get(reverse("dashboard"))
-        assert response.status_code == 200
+        assert response.status_code == 302
+        assert response["Location"] == "/app/"
 
 class TestHardeningAndNewFeatures:
     def test_healthz_endpoint(self, client):
