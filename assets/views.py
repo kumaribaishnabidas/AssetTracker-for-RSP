@@ -282,7 +282,7 @@ def passkey_register_verify(request):
     except Exception:
         return JsonResponse({"ok": False, "error": "We couldn't verify your passkey on this device. Please try again or sign in with your password."}, status=400)
 
-    profile, _ = EmployeeProfile.objects.get_or_create(user=request.user, defaults={"employee_id": request.user.username})
+    profile, _ = EmployeeProfile.objects.get_or_create(user=request.user, defaults={"employee_id": request.user.username, "role": "VIEWER"})
     profile.webauthn_credential_id = _b64url_encode(credential_id_bytes)
     profile.webauthn_public_key = json.dumps(public_key_dict)
     profile.webauthn_sign_count = 0
@@ -360,7 +360,7 @@ def face_enroll(request):
     descriptor = data.get("descriptor")
     if not descriptor:
         return JsonResponse({"ok": False, "error": "We couldn't see your face clearly. Make sure your camera is on and try again."}, status=400)
-    profile, _ = EmployeeProfile.objects.get_or_create(user=request.user, defaults={"employee_id": request.user.username})
+    profile, _ = EmployeeProfile.objects.get_or_create(user=request.user, defaults={"employee_id": request.user.username, "role": "VIEWER"})
     profile.face_descriptor = json.dumps(descriptor)
     profile.save()
     return JsonResponse({"ok": True})
@@ -820,6 +820,8 @@ def profile_view(request):
             p.user = request.user
             if not p.employee_id:
                 p.employee_id = request.user.username
+            if profile is None:
+                p.role = "VIEWER"
             p.save()
             request.user.first_name = form.cleaned_data.get("first_name","")
             request.user.last_name  = form.cleaned_data.get("last_name","")
