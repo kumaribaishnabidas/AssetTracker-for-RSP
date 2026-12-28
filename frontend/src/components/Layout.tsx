@@ -9,6 +9,9 @@ const links = [
   { to: "/transfers", label: "Transfers" },
   { to: "/consumables", label: "Consumables" },
   { to: "/notifications", label: "Notifications" },
+  { to: "/maintenance", label: "Maintenance" },
+  { to: "/reports", label: "Reports" },
+  { to: "/activity", label: "Activity" },
 ];
 
 export default function Layout() {
