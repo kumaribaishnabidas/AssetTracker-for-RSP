@@ -21,6 +21,12 @@ desktop.ini
 .vscode/
 .idea/
 
-# Env
+# Secrets & local config
 .env
-.env.*
+.env.local
+.env.*.local
+!.env.example
+
+# Logs
+*.log
+logs/

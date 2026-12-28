@@ -28,12 +28,13 @@ from .utils import (asset_health_breakdown, budget_by_department_quarter, build_
                     utilization_by_location, verify_login_otp)
 
 
-# ──────────────────── DEMO-DATA SEEDING (initial 50 + daily +100) ────────────────────
+# ──────────────────── Sample-data seeding ────────────────────
 def _ensure_daily_seed():
-    """Runs at most once per calendar day: seeds DAILY_SEED_COUNT new demo assets so the
-    dashboard keeps showing fresh activity. Also seeds an initial 50 the very first time the
-    app is used, if the asset table is still empty. Cheap no-op on every call after the first
-    each day (single indexed lookup)."""
+    """Seed a small batch of sample assets once per day, and a starter set on first launch.
+
+    Set DAILY_SEED_COUNT=0 in settings to disable this entirely for a real deployment.
+    Guarded by a unique daily log row so concurrent requests never double-seed.
+    """
     today = timezone.now().date()
     if DailySeedLog.objects.filter(date_seeded=today).exists():
         return
@@ -71,10 +72,10 @@ def login_view(request):
                     request.session["otp_pending_user_id"] = user.id
                     request.session["otp_remember_me"] = bool(cd.get("remember_me"))
                     demo_code = send_login_otp(user)
-                    # Console email backend has no real inbox in a training/demo environment,
-                    # so surface the code directly here too — remove this in production once
-                    # a real SMTP backend is configured.
-                    messages.info(request, f"A 6-digit code was emailed to you. (Demo mode — code: {demo_code})")
+                    if getattr(settings, "DEMO_OTP_DISPLAY", False):
+                        messages.info(request, f"We sent a 6-digit sign-in code to your email. Since email is in console mode, your code is {demo_code}.")
+                    else:
+                        messages.info(request, "We sent a 6-digit sign-in code to your email. Enter it below to finish signing in.")
                     return redirect("otp_verify")
                 login(request, user, backend="assets.backends.EmployeeAuthBackend")
                 if cd.get("remember_me"):
@@ -83,7 +84,7 @@ def login_view(request):
                     request.session.set_expiry(0)  # expires when the browser closes
                 return redirect("dashboard")
             else:
-                error = "Invalid Employee ID, Email or Password."
+                error = "We couldn't match those details. Please check your Employee ID, email and password, then try again."
     return render(request, "registration/login.html", {"form": form, "error": error})
 
 
@@ -123,7 +124,10 @@ def otp_resend_view(request):
         user = User.objects.filter(id=user_id).first()
         if user:
             demo_code = send_login_otp(user)
-            messages.info(request, f"A new code was sent. (Demo mode — code: {demo_code})")
+            if getattr(settings, "DEMO_OTP_DISPLAY", False):
+                messages.info(request, f"A fresh code is on its way. Since email is in console mode, your new code is {demo_code}.")
+            else:
+                messages.info(request, "A fresh code is on its way. Check your inbox and enter it below.")
     return redirect("otp_verify")
 
 
@@ -133,8 +137,7 @@ def logout_view(request):
 
 
 def register_view(request):
-    """Self-service registration. Creates the account, then sends the person to the login
-    page to sign in themselves — no auto-login here, matching the requested flow."""
+    """Create a new employee account and send the person to sign in themselves."""
     if request.user.is_authenticated:
         return redirect("dashboard")
     if request.method == "POST":
@@ -157,7 +160,7 @@ def register_view(request):
                 profile_photo=cd.get("profile_photo"),
                 role="STAFF",
             )
-            messages.success(request, "Account created! Please sign in with your new Employee ID and password.")
+            messages.success(request, "Welcome to AssetTrack, " + (cd["first_name"] or "friend") + "! Your account is ready — sign in with your Employee ID and password.")
             return redirect("login")
     else:
         form = EmployeeRegistrationForm()
@@ -178,11 +181,8 @@ def employee_suggest(request):
     return JsonResponse({"results": results})
 
 
-# ──────────────────── FAST SIGN-IN: PASSKEY (real WebAuthn / ES256 verification) ────────────────────
-# Genuine cryptographic verification (see assets/webauthn_utils.py) using only the
-# `cryptography` package — no third-party WebAuthn library was available while building this
-# offline. See that module's docstring for the specific, deliberate scope limitations
-# (ES256/P-256 only, no attestation trust-chain check, best-effort signature-counter handling).
+# ──────────────────── Passkey sign-in (WebAuthn / ES256) ────────────────────
+# Verification lives in assets/webauthn_utils.py; see its docstring for scope limits.
 import base64
 
 
@@ -228,17 +228,17 @@ def passkey_register_verify(request):
         client_data_bytes = _b64url_decode(data["client_data_json"])
         client_data = json.loads(client_data_bytes.decode("utf-8"))
         if client_data.get("type") != "webauthn.create":
-            return JsonResponse({"ok": False, "error": "Unexpected ceremony type."}, status=400)
+            return JsonResponse({"ok": False, "error": "That didn't look like a passkey setup request. Please try again from your profile."}, status=400)
         received_challenge = client_data.get("challenge", "").rstrip("=")
         if received_challenge != expected_challenge.rstrip("="):
-            return JsonResponse({"ok": False, "error": "Challenge mismatch."}, status=400)
+            return JsonResponse({"ok": False, "error": "Your passkey request expired. Please try setting it up again."}, status=400)
 
         attestation_object_bytes = _b64url_decode(data["attestation_object"])
         credential_id_bytes, public_key_dict = wa.process_registration(attestation_object_bytes)
     except KeyError:
-        return JsonResponse({"ok": False, "error": "Malformed registration response."}, status=400)
-    except Exception as e:
-        return JsonResponse({"ok": False, "error": f"Could not verify passkey: {e}"}, status=400)
+        return JsonResponse({"ok": False, "error": "We couldn't read the passkey response. Please try again."}, status=400)
+    except Exception:
+        return JsonResponse({"ok": False, "error": "We couldn't verify your passkey on this device. Please try again or sign in with your password."}, status=400)
 
     profile, _ = EmployeeProfile.objects.get_or_create(user=request.user, defaults={"employee_id": request.user.username})
     profile.webauthn_credential_id = _b64url_encode(credential_id_bytes)
@@ -258,7 +258,7 @@ def passkey_login_options(request):
     profile = EmployeeProfile.objects.filter(employee_id__iexact=employee_id).exclude(
         webauthn_credential_id__isnull=True).exclude(webauthn_credential_id="").first()
     if not profile:
-        return JsonResponse({"ok": False, "error": "No passkey registered for this Employee ID."}, status=404)
+        return JsonResponse({"ok": False, "error": "No passkey is linked to this Employee ID yet. You can set one up from your profile after signing in with your password."}, status=404)
 
     challenge = _b64url_encode(random.getrandbits(256).to_bytes(32, "big"))
     request.session["passkey_login_challenge"] = challenge
@@ -291,7 +291,7 @@ def passkey_login_verify(request):
         client_data_json_bytes = _b64url_decode(data["client_data_json"])
         signature_bytes = _b64url_decode(data["signature"])
     except (KeyError, EmployeeProfile.DoesNotExist, TypeError, ValueError):
-        return JsonResponse({"ok": False, "error": "Malformed sign-in response."}, status=400)
+        return JsonResponse({"ok": False, "error": "We couldn't read your passkey response. Please try again or use your password."}, status=400)
 
     ok, err = wa.verify_assertion(
         public_key_dict, authenticator_data_bytes, client_data_json_bytes,
@@ -306,12 +306,10 @@ def passkey_login_verify(request):
     return JsonResponse({"ok": True, "redirect": "/"})
 
 
-# ──────────────────── PILOT FAST SIGN-IN: CAMERA FACE RECOGNITION ────────────────────
-# NOTE: intended to pair with a client-side face-descriptor library (e.g. face-api.js) running
-# entirely in the browser. The server only stores/compares numeric descriptor vectors — no raw
-# images are transmitted. This is a demonstration-grade matcher (simple distance threshold),
-# not a hardened biometric access-control system; validate false-accept/false-reject rates
-# before relying on it for anything beyond a convenience quick-login.
+# ──────────────────── Face sign-in (convenience, browser-side descriptors) ────────────────────
+# The browser computes the face descriptor with face-api.js; only numeric vectors reach the
+# server, never images. Matching uses a simple Euclidean distance threshold, so treat this as
+# a convenience login rather than hardened biometric access control.
 @login_required
 def face_enroll(request):
     if request.method != "POST":
@@ -319,7 +317,7 @@ def face_enroll(request):
     data = json.loads(request.body or "{}")
     descriptor = data.get("descriptor")
     if not descriptor:
-        return JsonResponse({"ok": False, "error": "No face descriptor captured."}, status=400)
+        return JsonResponse({"ok": False, "error": "We couldn't see your face clearly. Make sure your camera is on and try again."}, status=400)
     profile, _ = EmployeeProfile.objects.get_or_create(user=request.user, defaults={"employee_id": request.user.username})
     profile.face_descriptor = json.dumps(descriptor)
     profile.save()
@@ -332,7 +330,7 @@ def face_login_verify(request):
     data = json.loads(request.body or "{}")
     descriptor = data.get("descriptor")
     if not descriptor:
-        return JsonResponse({"ok": False, "error": "No face captured."}, status=400)
+        return JsonResponse({"ok": False, "error": "We couldn't capture a face just now. Try facing the camera in good lighting."}, status=400)
 
     best_match, best_dist = None, 999
     for profile in EmployeeProfile.objects.exclude(face_descriptor__isnull=True).exclude(face_descriptor="").select_related("user"):
@@ -348,7 +346,7 @@ def face_login_verify(request):
     if best_match and best_dist < THRESHOLD:
         login(request, best_match.user, backend="django.contrib.auth.backends.ModelBackend")
         return JsonResponse({"ok": True, "redirect": "/"})
-    return JsonResponse({"ok": False, "error": "Face not recognised."}, status=401)
+    return JsonResponse({"ok": False, "error": "We couldn't confirm a match. Sign in with your Employee ID and password, or enrol your face again from your profile."}, status=401)
 
 
 # ──────────────────── DASHBOARD ────────────────────
@@ -498,7 +496,7 @@ def asset_add(request):
             AssetLog.objects.create(asset=asset, action="CREATED",
                                     remarks="Asset registered in system",
                                     performed_by=request.user)
-            messages.success(request, f"Asset {asset.asset_id} registered. QR code generated.")
+            messages.success(request, f"{asset.name} ({asset.asset_id}) is now in the register, with its QR label ready to print.")
             return redirect("asset_detail", asset_id=asset.asset_id)
     else:
         form = AssetForm()
@@ -529,7 +527,7 @@ def bulk_import(request):
                     for a in Asset.objects.filter(asset_id__in=[x.asset_id for x in new_assets])
                 ])
                 result = {"count": len(new_assets)}
-                messages.success(request, f"{len(new_assets)} assets imported successfully.")
+                messages.success(request, f"All {len(new_assets)} assets were added to the register. You can print their QR labels whenever you're ready.")
     else:
         form = BulkAssetUploadForm()
     return render(request, "assets/bulk_import.html", {"form": form, "max_rows": max_rows, "result": result})
@@ -583,7 +581,7 @@ def asset_detail(request, asset_id):
                 AssetLog.objects.create(asset=updated, action="MAINTENANCE_SCHEDULED",
                     remarks=f"Next maintenance: {updated.next_maintenance_date}",
                     performed_by=request.user)
-            messages.success(request, "Asset updated successfully.")
+            messages.success(request, "Saved. The asset record now reflects your changes.")
             return redirect("asset_detail", asset_id=asset.asset_id)
     else:
         form = AssetStatusUpdateForm(instance=asset)
@@ -691,7 +689,7 @@ def transfer_request_create(request, asset_id):
             tr.from_department = asset.department
             tr.requested_by    = request.user
             tr.save()
-            messages.success(request, "Transfer request submitted for approval.")
+            messages.success(request, "Transfer request sent. The receiving department can now review and approve it.")
             return redirect("transfer_list")
     else:
         form = TransferRequestForm()
@@ -715,14 +713,14 @@ def transfer_request_resolve(request, pk):
             asset.save()
             AssetLog.objects.create(asset=asset, action="DEPARTMENT_TRANSFER",
                 remarks=f"Transfer approved → {tr.to_department}", performed_by=request.user)
-            messages.success(request, "Transfer approved and asset moved.")
+            messages.success(request, "Transfer approved — the asset now belongs to its new department.")
         elif action == "reject":
             tr.status           = "REJECTED"
             tr.resolved_at      = timezone.now()
             tr.resolved_by      = request.user
             tr.rejection_reason = request.POST.get("rejection_reason","")
             tr.save()
-            messages.info(request, "Transfer request rejected.")
+            messages.info(request, "Transfer request declined. The asset stays where it is.")
         return redirect("transfer_list")
     return render(request, "assets/transfer_resolve.html", {"tr":tr})
 
@@ -747,7 +745,7 @@ def profile_view(request):
             request.user.last_name  = form.cleaned_data.get("last_name","")
             request.user.email      = form.cleaned_data.get("email","")
             request.user.save()
-            messages.success(request, "Profile updated.")
+            messages.success(request, "Your profile details have been saved.")
             return redirect("profile")
     else:
         initial = {"first_name":request.user.first_name,
@@ -833,7 +831,7 @@ def consumable_add(request):
         form = ConsumableForm(request.POST)
         if form.is_valid():
             form.save()
-            messages.success(request, "Consumable item added.")
+            messages.success(request, "Added to the consumables list.")
             return redirect("consumables_list")
     else:
         form = ConsumableForm()
@@ -915,7 +913,7 @@ def asset_delete(request, asset_id):
         AssetLog.objects.create(asset=asset, action="STATUS_CHANGE",
             remarks="Moved to Recycle Bin (soft-deleted)", performed_by=request.user)
         asset.soft_delete(user=request.user)
-        messages.success(request, f"{asset.name} moved to the Recycle Bin.")
+        messages.success(request, f"{asset.name} was moved to the recycle bin. You can restore it from there if you need it back.")
         return redirect("asset_list")
     return render(request, "assets/asset_confirm_delete.html", {"asset": asset})
 
@@ -935,5 +933,5 @@ def asset_restore(request, asset_id):
         asset.restore()
         AssetLog.objects.create(asset=asset, action="STATUS_CHANGE",
             remarks="Restored from Recycle Bin", performed_by=request.user)
-        messages.success(request, f"{asset.name} restored.")
+        messages.success(request, f"{asset.name} is back in the asset register.")
     return redirect("recycle_bin")

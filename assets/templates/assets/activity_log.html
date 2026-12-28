@@ -2,59 +2,78 @@
 {% block title %}Activity Log · AssetTrack{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-  <div><h4 style="font-weight:700;color:var(--text);margin-bottom:2px;"><i class="bi bi-journal-text me-2 c-blue"></i>Activity / Audit Log</h4>
-    <div style="color:var(--text2);font-size:.82rem;">{{ total_matching }} event(s) · page {{ page_obj.number }} of {{ paginator.num_pages }}</div></div>
-  <a href="?{{ request.GET.urlencode }}&export=csv" class="btn btn-sm btn-outline-light"><i class="bi bi-filetype-csv me-1"></i>Export CSV</a>
+  <div><h4 style="font-weight:700;color:var(--text);margin-bottom:2px;"><i class="bi bi-journal-text me-2" style="color:var(--accent);"></i>Activity log</h4>
+    <div style="color:var(--text2);font-size:.82rem;">A record of who changed what, and when · {{ total_matching }} event{{ total_matching|pluralize }} · page {{ page_obj.number }} of {{ paginator.num_pages }}</div></div>
+  <a href="?{{ request.GET.urlencode }}&export=csv" class="btn btn-sm btn-outline-light" title="Download this view as a CSV file"><i class="bi bi-filetype-csv me-1"></i>Export CSV</a>
 </div>
 
 <div class="card-dark mb-4">
   <form method="get" class="row g-2 align-items-end">
-    <div class="col-md-3"><input type="text" name="q" class="form-control" placeholder="Asset ID, name, remarks..." value="{{ q }}"></div>
+    <div class="col-md-4">
+      <label for="activity-q" class="visually-hidden">Search activity</label>
+      <input id="activity-q" type="text" name="q" class="form-control" placeholder="Asset ID, name, or remarks..." value="{{ q }}" aria-label="Search activity by asset ID, name, or remarks">
+    </div>
     <div class="col-md-2">
-      <select name="action" class="form-select">
-        <option value="">All Actions</option>
+      <label for="activity-action" class="visually-hidden">Filter by action</label>
+      <select id="activity-action" name="action" class="form-select" aria-label="Filter by action">
+        <option value="">All actions</option>
         {% for v,l in action_choices %}<option value="{{ v }}" {% if selected_action == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
       </select>
     </div>
     <div class="col-md-2">
-      <select name="user" class="form-select">
-        <option value="">All Users</option>
+      <label for="activity-user" class="visually-hidden">Filter by person</label>
+      <select id="activity-user" name="user" class="form-select" aria-label="Filter by person">
+        <option value="">Everyone</option>
         {% for u in users %}<option value="{{ u.id }}" {% if selected_user == u.id|stringformat:"s" %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>{% endfor %}
       </select>
     </div>
-    <div class="col-md-2"><input type="date" name="date_from" class="form-control" value="{{ date_from }}"></div>
-    <div class="col-md-2"><input type="date" name="date_to" class="form-control" value="{{ date_to }}"></div>
-    <div class="col-md-1"><button type="submit" class="btn btn-primary w-100"><i class="bi bi-search"></i></button></div>
+    <div class="col-md-1">
+      <label for="activity-from" class="visually-hidden">From date</label>
+      <input id="activity-from" type="date" name="date_from" class="form-control" value="{{ date_from }}" title="From date" aria-label="From date">
+    </div>
+    <div class="col-md-1">
+      <label for="activity-to" class="visually-hidden">To date</label>
+      <input id="activity-to" type="date" name="date_to" class="form-control" value="{{ date_to }}" title="To date" aria-label="To date">
+    </div>
+    <div class="col-md-2"><button type="submit" class="btn btn-primary w-100" aria-label="Apply filters" title="Apply filters"><i class="bi bi-search me-1"></i>Apply</button></div>
   </form>
+  <div style="font-size:.75rem;color:var(--muted);margin-top:10px;">Use the filters to narrow things down, or export the current view for your records.</div>
 </div>
 
 <div class="card-dark p-0 overflow-hidden">
   <table class="table-dark-custom w-100">
-    <thead><tr><th>Timestamp</th><th>Asset</th><th>Action</th><th>Remarks</th><th>Performed By</th></tr></thead>
+    <thead><tr><th scope="col">When</th><th scope="col">Asset</th><th scope="col">Action</th><th scope="col">Remarks</th><th scope="col">Done by</th></tr></thead>
     <tbody>
     {% for log in logs %}
     <tr>
       <td style="font-size:.8rem;color:var(--text2);white-space:nowrap;">{{ log.timestamp|date:"d M Y, H:i" }}</td>
       <td><a href="{% url 'asset_detail' log.asset.asset_id %}" style="color:var(--text);text-decoration:none;font-weight:500;">{{ log.asset.name }}</a><div style="font-size:.7rem;color:var(--muted);">{{ log.asset.asset_id }}</div></td>
       <td>
-        <span class="status-pill" style="background:{% if log.action == 'CREATED' %}rgba(0,201,122,.15);color:var(--success){% elif log.action == 'STATUS_CHANGE' %}rgba(43,127,255,.15);color:var(--accent){% elif log.action == 'MAINTENANCE_SCHEDULED' %}rgba(245,166,35,.15);color:var(--warn){% else %}rgba(139,92,246,.15);color:#a78bfa{% endif %};">{{ log.get_action_display }}</span>
+        <span class="status-pill" style="background:{% if log.action == 'CREATED' %}rgba(0,201,122,.15);color:var(--success){% elif log.action == 'STATUS_CHANGE' %}rgba(43,127,255,.15);color:var(--accent){% elif log.action == 'MAINTENANCE_SCHEDULED' %}rgba(245,166,35,.15);color:var(--warn){% else %}rgba(139,92,246,.15);color:var(--at-purple, #7c3aed){% endif %};">{{ log.get_action_display }}</span>
       </td>
       <td style="font-size:.82rem;color:var(--text2);">{{ log.remarks|default:"—" }}</td>
-      <td style="font-size:.82rem;">{% if log.performed_by %}{{ log.performed_by.get_full_name|default:log.performed_by.username }}{% else %}System{% endif %}</td>
+      <td style="font-size:.82rem;">{% if log.performed_by %}{{ log.performed_by.get_full_name|default:log.performed_by.username }}{% else %}Recorded automatically{% endif %}</td>
     </tr>
     {% empty %}
-    <tr><td colspan="5" style="text-align:center;padding:40px;color:var(--muted);">No activity recorded yet.</td></tr>
+    <tr><td colspan="5" style="text-align:center;padding:40px;color:var(--muted);">
+      <i class="bi bi-journal" style="font-size:1.8rem;display:block;margin-bottom:8px;" aria-hidden="true"></i>
+      {% if q or selected_action or selected_user or date_from or date_to %}
+        No entries match those filters. <a href="{% url 'activity_log' %}" style="color:var(--accent);">Clear the filters</a> to see everything.
+      {% else %}
+        Nothing recorded yet. Once assets are added or updated, each change will appear here — <a href="{% url 'asset_list' %}" style="color:var(--accent);">browse the asset register</a> to get started.
+      {% endif %}
+    </td></tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
 
 {% if paginator.num_pages > 1 %}
-<nav class="mt-4 d-flex justify-content-center">
+<nav class="mt-4 d-flex justify-content-center" aria-label="Activity log pages">
   <ul class="pagination">
-    {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page_obj.previous_page_number }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);">‹</a></li>{% endif %}
+    {% if page_obj.has_previous %}<li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page_obj.previous_page_number }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);" aria-label="Previous page" title="Previous page">‹</a></li>{% endif %}
     <li class="page-item active"><span class="page-link" style="background:var(--accent);border-color:var(--accent);">{{ page_obj.number }} / {{ paginator.num_pages }}</span></li>
-    {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page_obj.next_page_number }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);">›</a></li>{% endif %}
+    {% if page_obj.has_next %}<li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page_obj.next_page_number }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);" aria-label="Next page" title="Next page">›</a></li>{% endif %}
   </ul>
 </nav>
 {% endif %}

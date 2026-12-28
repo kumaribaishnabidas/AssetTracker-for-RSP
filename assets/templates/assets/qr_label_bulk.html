@@ -12,23 +12,29 @@ h2{text-align:center;color:#1F3864;margin-bottom:16px;font-size:1.1rem;}
 .label img{width:120px;height:120px;}
 .asset-id{font-family:monospace;font-size:.78rem;font-weight:700;color:#1F3864;margin-top:6px;}
 .asset-name{font-size:.65rem;color:#666;margin-top:2px;}
-.label-footer{font-size:.55rem;color:#aaa;margin-top:6px;border-top:1px solid #eee;padding-top:4px;}
+.label-footer{font-size:.55rem;color:#555;margin-top:6px;border-top:1px solid #eee;padding-top:4px;}
+.page-hint{text-align:center;font-size:.8rem;color:#555;margin-bottom:16px;}
+.empty-note{text-align:center;background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:32px;color:#48597a;font-size:.9rem;}
+.empty-note a{color:#1F3864;}
 .btn-print{display:block;margin:16px auto;background:#1F3864;color:#ffffff;border:none;padding:10px 28px;border-radius:8px;cursor:pointer;font-size:.875rem;}
-@media print{.btn-print{display:none!important;} h2{display:none;}}
+@media print{.btn-print,h2,.page-hint{display:none!important;} body{background:#fff;padding:0;}}
 </style>
 </head>
 <body>
-<h2>QR Code Labels – AssetTrack</h2>
+<h2>Printable QR labels</h2>
+<div class="page-hint">Cut out each label and attach it to the asset so anyone can scan it to open its record.</div>
 <div class="grid">
 {% for a in assets %}
 <div class="label">
   <div class="label-header">AssetTrack</div>
-  {% if a.qr_code %}<img src="{{ a.qr_code.url }}" alt="QR">{% endif %}
+  {% if a.qr_code %}<img src="{{ a.qr_code.url }}" alt="QR code for {{ a.asset_id }}">{% endif %}
   <div class="asset-id">{{ a.asset_id }}</div>
   <div class="asset-name">{{ a.name }}</div>
-  <div class="label-footer">{{ a.department|default:"Unassigned" }} · AssetTrack</div>
+  <div class="label-footer">{{ a.department|default:"No department" }} · Scan to open this asset</div>
 </div>
+{% empty %}
+<div class="empty-note">No assets to print labels for yet. <a href="{% url 'asset_list' %}">Back to the asset register</a>.</div>
 {% endfor %}
 </div>
-<button class="btn-print" onclick="window.print()">🖨 Print All Labels</button>
+<button type="button" class="btn-print" onclick="window.print()" title="Print every label on this page">Print all labels</button>
 </body></html>

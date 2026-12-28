@@ -2,10 +2,11 @@ from django.utils import timezone
 
 
 def notifications(request):
-    """Adds overdue-maintenance, warranty-expiring, and low-stock counts/lists to every
-    template's context, powering the notification bell and Consumables badge in the navbar.
-    Cheap enough to run per-request for a department-scale asset register; move to a
-    cached/async job if the fleet grows very large."""
+    """Share reminder counts, notification items, and a time-of-day greeting with templates.
+
+    Powers the navbar bell, the consumables badge, and the dashboard's attention summary.
+    Lightweight enough for a department-scale register; consider caching if the fleet grows.
+    """
     if not request.user.is_authenticated:
         return {}
     try:
@@ -24,13 +25,13 @@ def notifications(request):
     for a in overdue_qs.select_related("department")[:6]:
         notif_items.append({
             "icon": "bi-exclamation-triangle-fill", "color": "danger",
-            "text": f"{a.name} ({a.asset_id}) is overdue for maintenance",
+            "text": f"{a.name} ({a.asset_id}) is past its service date",
             "url_name": "asset_detail", "asset_id": a.asset_id,
         })
     for a in warranty_qs.select_related("department")[:6]:
         notif_items.append({
             "icon": "bi-shield-exclamation", "color": "warn",
-            "text": f"Warranty for {a.name} ({a.asset_id}) expires {a.warranty_expiry_date:%d %b %Y}",
+            "text": f"The warranty on {a.name} ({a.asset_id}) ends on {a.warranty_expiry_date:%d %b %Y}",
             "url_name": "asset_detail", "asset_id": a.asset_id,
         })
 
@@ -47,7 +48,16 @@ def notifications(request):
     except Exception:
         low_stock_count = 0
 
+    hour = timezone.localtime().hour
+    if hour < 12:
+        greeting = "Good morning"
+    elif hour < 17:
+        greeting = "Good afternoon"
+    else:
+        greeting = "Good evening"
+
     return {
+        "greeting": greeting,
         "notif_overdue_count": overdue_qs.count(),
         "notif_warranty_count": warranty_qs.count(),
         "notif_total_count": overdue_qs.count() + warranty_qs.count(),

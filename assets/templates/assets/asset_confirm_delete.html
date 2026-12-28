@@ -1,14 +1,14 @@
 {% extends "assets/base.html" %}
-{% block title %}Delete Asset · AssetTrack{% endblock %}
+{% block title %}Move asset to Recycle Bin · AssetTrack{% endblock %}
 {% block content %}
-<div class="card-dark mx-auto" style="max-width:480px;">
-  <div class="text-center mb-3"><i class="bi bi-exclamation-triangle-fill" style="font-size:2rem;color:var(--danger);"></i></div>
-  <h5 class="text-center" style="color:var(--text);">Move "{{ asset.name }}" to Recycle Bin?</h5>
-  <p class="text-center" style="color:var(--text2);font-size:.85rem;">This asset ({{ asset.asset_id }}) will be hidden from all lists and reports, but its full history is preserved and it can be restored later from the Recycle Bin.</p>
+<div class="card-dark mx-auto" style="max-width:480px;" role="alertdialog" aria-labelledby="delete-title" aria-describedby="delete-desc">
+  <div class="text-center mb-3"><i class="bi bi-exclamation-triangle-fill" style="font-size:2rem;color:var(--danger);" aria-hidden="true"></i></div>
+  <h5 id="delete-title" class="text-center" style="color:var(--text);">Move "{{ asset.name }}" to the Recycle Bin?</h5>
+  <p id="delete-desc" class="text-center" style="color:var(--text2);font-size:.85rem;">{{ asset.asset_id }} will disappear from lists and reports, but nothing is lost — its history stays intact and you can restore it from the Recycle Bin whenever you need to.</p>
   <form method="post" class="d-flex gap-2 justify-content-center">
     {% csrf_token %}
-    <button type="submit" class="btn" style="background:rgba(255,69,96,.15);color:var(--danger);border:1px solid rgba(255,69,96,.3);"><i class="bi bi-trash3 me-1"></i>Yes, Delete</button>
-    <a href="{% url 'asset_detail' asset.asset_id %}" class="btn btn-outline-light">Cancel</a>
+    <button type="submit" class="btn" style="background:rgba(255,69,96,.15);color:var(--danger);border:1px solid rgba(255,69,96,.3);"><i class="bi bi-trash3 me-1"></i>Yes, move to Recycle Bin</button>
+    <a href="{% url 'asset_detail' asset.asset_id %}" class="btn btn-outline-light">Keep asset</a>
   </form>
 </div>
 {% endblock %}

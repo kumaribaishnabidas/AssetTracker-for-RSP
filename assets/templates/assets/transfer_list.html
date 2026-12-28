@@ -1,24 +1,28 @@
 {% extends "assets/base.html" %}
 {% block title %}Transfers · AssetTrack{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-  <div><h4 style="font-weight:700;color:var(--text);margin-bottom:2px;"><i class="bi bi-arrow-left-right me-2"></i>Transfer Requests</h4>
-    <div style="color:var(--text2);font-size:.82rem;">Asset movement between departments</div></div>
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+  <div><h4 style="font-weight:700;color:var(--text);margin-bottom:2px;"><i class="bi bi-arrow-left-right me-2" style="color:var(--accent);" aria-hidden="true"></i>Transfer requests</h4>
+    <div style="color:var(--text2);font-size:.82rem;">Where assets are headed, and what's waiting for a coordinator to review.</div></div>
 </div>
 <div class="card-dark p-0 overflow-hidden">
   <table class="table-dark-custom w-100">
-    <thead><tr><th>Asset</th><th>From</th><th>To</th><th>Requested By</th><th>Date</th><th>Status</th><th>Action</th></tr></thead>
+    <caption class="visually-hidden">Asset transfer requests and their current status</caption>
+    <thead><tr><th scope="col">Asset</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Requested by</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
     <tbody>{% for r in requests %}<tr>
       <td><div style="font-weight:500;color:var(--text);">{{ r.asset.name }}</div><code style="color:var(--accent);font-size:.75rem;">{{ r.asset.asset_id }}</code></td>
       <td style="font-size:.82rem;">{{ r.from_department|default:"—" }}</td>
       <td style="font-size:.82rem;color:var(--info);">{{ r.to_department|default:"—" }}</td>
       <td style="font-size:.82rem;">{{ r.requested_by.get_full_name|default:r.requested_by.username|default:"—" }}</td>
       <td style="font-size:.78rem;color:var(--text2);">{{ r.requested_at|date:"d M Y" }}</td>
-      <td>{% if r.status == "PENDING" %}<span class="status-pill badge-maint">Pending</span>
+      <td>{% if r.status == "PENDING" %}<span class="status-pill badge-maint">Awaiting approval</span>
           {% elif r.status == "APPROVED" %}<span class="status-pill badge-in-use">Approved</span>
-          {% else %}<span class="status-pill badge-retired">Rejected</span>{% endif %}</td>
-      <td>{% if r.status == "PENDING" %}<a href="{% url 'transfer_resolve' r.pk %}" class="btn btn-sm btn-primary" style="font-size:.75rem;">Review</a>{% else %}<span style="color:var(--muted);font-size:.75rem;">Resolved</span>{% endif %}</td>
-    </tr>{% empty %}<tr><td colspan="7" style="text-align:center;padding:40px;color:var(--muted);">No transfer requests yet.</td></tr>{% endfor %}</tbody>
+          {% else %}<span class="status-pill badge-retired">Declined</span>{% endif %}</td>
+      <td>{% if r.status == "PENDING" %}<a href="{% url 'transfer_resolve' r.pk %}" class="btn btn-sm btn-primary" style="font-size:.75rem;" aria-label="Review transfer request for {{ r.asset.name }}" title="Review request for {{ r.asset.name }}">Review request</a>{% else %}<span style="color:var(--muted);font-size:.75rem;">Reviewed</span>{% endif %}</td>
+    </tr>{% empty %}<tr><td colspan="7" style="text-align:center;padding:40px;color:var(--muted);">
+      <i class="bi bi-arrow-left-right" style="font-size:1.8rem;display:block;margin-bottom:8px;" aria-hidden="true"></i>
+      No transfer requests yet. Open any asset to <a href="{% url 'asset_list' %}" style="color:var(--accent);">request a move</a>, and it will show up here for review.
+    </td></tr>{% endfor %}</tbody>
   </table>
 </div>
 {% endblock %}

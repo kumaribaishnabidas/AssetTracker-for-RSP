@@ -47,7 +47,7 @@ class EmployeeProfile(models.Model):
 
 
 class DailySeedLog(models.Model):
-    """Tracks the automatic '+100 assets/day' demo-data seeding so it only runs once per day."""
+    """Records each day's optional sample-data seeding so it runs at most once per day."""
     date_seeded = models.DateField(unique=True)
     count_added = models.PositiveIntegerField(default=0)
     created_at  = models.DateTimeField(auto_now_add=True)
@@ -352,9 +352,7 @@ class Notification(models.Model):
 
 
 class LoginOTP(models.Model):
-    """Email-based one-time-password for second-factor login verification. Deliberately kept
-    lightweight (no third-party OTP library) — a fixed-length numeric code with a short expiry,
-    hashed at rest, sent via Django's email backend (console backend in development)."""
+    """Hashed 6-digit email code with a 5-minute expiry for optional two-factor sign-in."""
     user        = models.ForeignKey(User, on_delete=models.CASCADE, related_name="login_otps")
     code_hash   = models.CharField(max_length=64)
     created_at  = models.DateTimeField(auto_now_add=True)

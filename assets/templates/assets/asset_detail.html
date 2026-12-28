@@ -1,26 +1,26 @@
 {% extends "assets/base.html" %}
 {% block title %}{{ asset.asset_id }} · AssetTrack{% endblock %}
 {% block content %}
-<div class="d-flex align-items-center gap-3 mb-4">
-  <a href="{% url 'asset_list' %}" class="btn btn-sm btn-outline-light"><i class="bi bi-arrow-left"></i></a>
+<div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
+  <a href="{% url 'asset_list' %}" class="btn btn-sm btn-outline-light" aria-label="Back to asset register" title="Back to asset register"><i class="bi bi-arrow-left"></i></a>
   <div class="d-flex align-items-center gap-2">
-    <i class="bi {% if asset.category == 'MACHINERY' %}bi-gear-fill c-blue{% elif asset.category == 'IT_EQUIPMENT' %}bi-laptop c-info{% elif asset.category == 'TOOL' %}bi-tools c-warn{% elif asset.category == 'FURNITURE' %}bi-door-closed c-purple{% else %}bi-box-seam c-green{% endif %}" style="font-size:1.6rem;"></i>
+    <i class="bi {% if asset.category == 'MACHINERY' %}bi-gear-fill{% elif asset.category == 'IT_EQUIPMENT' %}bi-laptop{% elif asset.category == 'TOOL' %}bi-tools{% elif asset.category == 'FURNITURE' %}bi-door-closed{% else %}bi-box-seam{% endif %}" style="font-size:1.6rem;color:{% if asset.category == 'MACHINERY' %}var(--accent){% elif asset.category == 'IT_EQUIPMENT' %}var(--info){% elif asset.category == 'TOOL' %}var(--warn){% elif asset.category == 'FURNITURE' %}var(--at-purple, #7c3aed){% else %}var(--success){% endif %};" aria-hidden="true"></i>
     <div>
       <h4 style="font-weight:700;color:var(--text);margin-bottom:2px;">{{ asset.name }}</h4>
       <code style="color:var(--accent);font-size:.82rem;">{{ asset.asset_id }}</code>
     </div>
   </div>
-  <div class="ms-auto d-flex gap-2">
-    <a href="{% url 'qr_label' asset.asset_id %}" target="_blank" class="btn btn-sm btn-outline-light"><i class="bi bi-printer me-1"></i>Print Label</a>
-    <a href="{% url 'transfer_create' asset.asset_id %}" class="btn btn-sm" style="background:rgba(139,92,246,.15);color:#a78bfa;border:1px solid rgba(139,92,246,.25);">
-      <i class="bi bi-arrow-left-right me-1"></i>Request Transfer
+  <div class="ms-auto d-flex gap-2 flex-wrap">
+    <a href="{% url 'qr_label' asset.asset_id %}" target="_blank" class="btn btn-sm btn-outline-light" title="Open a printable QR label"><i class="bi bi-printer me-1"></i>Print label</a>
+    <a href="{% url 'transfer_create' asset.asset_id %}" class="btn btn-sm" style="background:rgba(139,92,246,.15);color:var(--at-purple, #7c3aed);border:1px solid rgba(139,92,246,.25);" title="Ask to move this asset to another department">
+      <i class="bi bi-arrow-left-right me-1"></i>Request transfer
     </a>
   </div>
 </div>
 
 <!-- LIFECYCLE / AGE / DEPRECIATION / WARRANTY -->
 <div class="card-dark mb-3">
-  <div style="font-size:.75rem;color:var(--text2);text-transform:uppercase;letter-spacing:.8px;margin-bottom:14px;font-weight:600;"><i class="bi bi-hourglass-split me-2 c-info"></i>Asset Lifecycle</div>
+  <div style="font-size:.78rem;color:var(--text2);margin-bottom:14px;font-weight:600;"><i class="bi bi-hourglass-split me-2" style="color:var(--info);" aria-hidden="true"></i>Asset lifecycle</div>
   <div class="row g-3 mb-3">
     <div class="col-6 col-md-3">
       <div style="color:var(--muted);font-size:.72rem;">Age</div>
@@ -37,70 +37,73 @@
     <div class="col-6 col-md-3">
       <div style="color:var(--muted);font-size:.72rem;">Warranty</div>
       <div style="font-weight:600;font-size:.95rem;">
-        {% if asset.is_warranty_expired %}<span style="color:var(--danger);">Expired {{ asset.warranty_expiry_date|date:"d M Y" }}</span>
-        {% elif asset.warranty_expiring_soon %}<span style="color:var(--warn);">Expiring {{ asset.warranty_expiry_date|date:"d M Y" }}</span>
-        {% elif asset.warranty_expiry_date %}<span style="color:var(--success);">Valid till {{ asset.warranty_expiry_date|date:"d M Y" }}</span>
-        {% else %}<span style="color:var(--muted);">Not set</span>{% endif %}
+        {% if asset.is_warranty_expired %}<span style="color:var(--danger);">Expired on {{ asset.warranty_expiry_date|date:"d M Y" }}</span>
+        {% elif asset.warranty_expiring_soon %}<span style="color:var(--warn);">Expires soon · {{ asset.warranty_expiry_date|date:"d M Y" }}</span>
+        {% elif asset.warranty_expiry_date %}<span style="color:var(--success);">Covered until {{ asset.warranty_expiry_date|date:"d M Y" }}</span>
+        {% else %}<span style="color:var(--muted);">No expiry recorded</span>{% endif %}
       </div>
     </div>
   </div>
   <!-- Visual timeline: % of useful life elapsed -->
-  <div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--muted);margin-bottom:4px;">
+  <div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--muted);margin-bottom:4px;flex-wrap:wrap;gap:4px;">
     <span>Purchased{% if asset.purchase_date %} · {{ asset.purchase_date|date:"M Y" }}{% endif %}</span>
-    <span>{{ asset.life_progress_pct }}% of {{ asset.useful_life_years }}-yr useful life</span>
-    <span>End of life</span>
+    <span>{{ asset.life_progress_pct }}% of {{ asset.useful_life_years }}-year useful life used</span>
+    <span>End of useful life</span>
   </div>
   <div style="height:10px;background:var(--bg3);border-radius:6px;overflow:hidden;">
     <div style="height:100%;width:{{ asset.life_progress_pct }}%;border-radius:6px;
       background:{% if asset.life_progress_pct >= 90 %}var(--danger){% elif asset.life_progress_pct >= 70 %}var(--warn){% else %}var(--success){% endif %};
       transition:width 1s ease;"></div>
   </div>
+  <div style="font-size:.72rem;color:var(--muted);margin-top:8px;">Estimated from the purchase date and expected useful life.</div>
 </div>
 
 <div class="row g-3">
   <!-- Left: Info + Update -->
   <div class="col-lg-7">
     <div class="card-dark mb-3">
-      <div style="font-size:.75rem;color:var(--text2);text-transform:uppercase;letter-spacing:.8px;margin-bottom:14px;font-weight:600;">Asset Information</div>
+      <div style="font-size:.78rem;color:var(--text2);margin-bottom:14px;font-weight:600;">Asset details</div>
       <div class="row g-3">
         <div class="col-6"><div style="color:var(--muted);font-size:.72rem;margin-bottom:3px;">Category</div><div style="font-weight:500;">{{ asset.get_category_display }}</div></div>
         <div class="col-6"><div style="color:var(--muted);font-size:.72rem;margin-bottom:3px;">Department</div><div style="font-weight:500;">{{ asset.department|default:"—" }}</div></div>
         <div class="col-6"><div style="color:var(--muted);font-size:.72rem;margin-bottom:3px;">Location</div><div>{{ asset.location|default:"—" }}</div></div>
-        <div class="col-6"><div style="color:var(--muted);font-size:.72rem;margin-bottom:3px;">Purchase Date</div><div>{{ asset.purchase_date|date:"d M Y"|default:"—" }}</div></div>
+        <div class="col-6"><div style="color:var(--muted);font-size:.72rem;margin-bottom:3px;">Purchase date</div><div>{{ asset.purchase_date|date:"d M Y"|default:"—" }}</div></div>
         <div class="col-6"><div style="color:var(--muted);font-size:.72rem;margin-bottom:3px;">Status</div>
           {% if asset.status == "IN_USE" %}<span class="status-pill badge-in-use">In Use</span>
           {% elif asset.status == "MAINTENANCE" %}<span class="status-pill badge-maint">Under Maintenance</span>
           {% elif asset.status == "RETIRED" %}<span class="status-pill badge-retired">Retired</span>
           {% else %}<span class="status-pill badge-transf">Transferred</span>{% endif %}
         </div>
-        <div class="col-6"><div style="color:var(--muted);font-size:.72rem;margin-bottom:3px;">Next Maintenance</div>
-          <div>{% if asset.is_maintenance_overdue %}<span style="color:var(--danger);font-weight:600;"><i class="bi bi-exclamation-circle me-1"></i>OVERDUE — {{ asset.next_maintenance_date|date:"d M Y" }}</span>
+        <div class="col-6"><div style="color:var(--muted);font-size:.72rem;margin-bottom:3px;">Next maintenance</div>
+          <div>{% if asset.is_maintenance_overdue %}<span style="color:var(--danger);font-weight:600;"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>Needs attention · due {{ asset.next_maintenance_date|date:"d M Y" }}</span>
           {% elif asset.next_maintenance_date %}{{ asset.next_maintenance_date|date:"d M Y" }}
-          {% else %}Not scheduled{% endif %}</div>
+          {% else %}Not scheduled yet{% endif %}</div>
         </div>
-        <div class="col-6"><div style="color:var(--muted);font-size:.72rem;margin-bottom:3px;">Registered On</div><div>{{ asset.created_at|date:"d M Y, H:i" }}</div></div>
-        <div class="col-6"><div style="color:var(--muted);font-size:.72rem;margin-bottom:3px;">Last Updated</div><div>{{ asset.updated_at|date:"d M Y, H:i" }}</div></div>
+        <div class="col-6"><div style="color:var(--muted);font-size:.72rem;margin-bottom:3px;">Added on</div><div>{{ asset.created_at|date:"d M Y, H:i" }}</div></div>
+        <div class="col-6"><div style="color:var(--muted);font-size:.72rem;margin-bottom:3px;">Last updated</div><div>{{ asset.updated_at|date:"d M Y, H:i" }}</div></div>
       </div>
       {% if asset.maintenance_notes %}
       <div style="margin-top:12px;padding:10px;background:var(--bg3);border-radius:8px;font-size:.82rem;color:var(--text2);">
-        <i class="bi bi-chat-left-text me-2 c-warn"></i>{{ asset.maintenance_notes }}
+        <i class="bi bi-chat-left-text me-2" style="color:var(--warn);" aria-hidden="true"></i>{{ asset.maintenance_notes }}
       </div>
       {% endif %}
     </div>
 
     <div class="card-dark">
-      <div style="font-size:.75rem;color:var(--text2);text-transform:uppercase;letter-spacing:.8px;margin-bottom:14px;font-weight:600;">Update Asset</div>
+      <div style="font-size:.78rem;color:var(--text2);margin-bottom:6px;font-weight:600;">Update this asset</div>
+      <div style="font-size:.75rem;color:var(--muted);margin-bottom:14px;">Keep the location, department, and dates current so everyone can find it.</div>
       <form method="post">
         {% csrf_token %}
         <div class="row g-3">
           {% for field in form %}
           <div class="col-md-{% if field.name == 'maintenance_notes' %}12{% else %}6{% endif %}">
-            <label class="form-label">{{ field.label }}</label>{{ field }}
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}
+            {% if field.errors %}<div role="alert" style="color:var(--danger);font-size:.75rem;margin-top:4px;">{{ field.errors }}</div>{% endif %}
           </div>
           {% endfor %}
         </div>
         <div class="mt-3">
-          <button type="submit" class="btn btn-primary"><i class="bi bi-save me-2"></i>Save Changes</button>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-save me-2"></i>Save changes</button>
         </div>
       </form>
     </div>
@@ -109,33 +112,37 @@
   <!-- Right: QR + Log -->
   <div class="col-lg-5">
     <div class="card-dark mb-3 text-center">
-      <div style="font-size:.75rem;color:var(--text2);text-transform:uppercase;letter-spacing:.8px;margin-bottom:14px;font-weight:600;">QR Code</div>
+      <div style="font-size:.78rem;color:var(--text2);margin-bottom:6px;font-weight:600;">QR label</div>
+      <div style="font-size:.75rem;color:var(--muted);margin-bottom:14px;">Stick this on the asset so anyone can scan it to open this page.</div>
       {% if asset.qr_code %}
       <div style="background:#fff;border-radius:12px;padding:16px;display:inline-block;">
-        <img src="{{ asset.qr_code.url }}" alt="QR" style="width:180px;height:180px;display:block;">
+        <img src="{{ asset.qr_code.url }}" alt="QR code for {{ asset.asset_id }}" style="width:180px;height:180px;display:block;">
       </div>
       <div style="margin-top:12px;font-size:.75rem;color:var(--muted);">{{ asset.asset_id }}</div>
       <div class="mt-3">
         <a href="{{ asset.qr_code.url }}" download="{{ asset.asset_id }}.png" class="btn btn-sm btn-outline-light">
-          <i class="bi bi-download me-1"></i>Download QR
+          <i class="bi bi-download me-1"></i>Download QR code
         </a>
       </div>
-      {% else %}<div style="color:var(--muted);padding:20px;">QR not generated yet.</div>{% endif %}
+      {% else %}<div style="color:var(--muted);padding:20px;">No QR label yet — one is created when the asset is saved.</div>{% endif %}
     </div>
 
     <div class="card-dark">
-      <div style="font-size:.75rem;color:var(--text2);text-transform:uppercase;letter-spacing:.8px;margin-bottom:14px;font-weight:600;"><i class="bi bi-clock-history me-2"></i>Audit Log</div>
+      <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div style="font-size:.78rem;color:var(--text2);font-weight:600;"><i class="bi bi-clock-history me-2" style="color:var(--accent);" aria-hidden="true"></i>Change history</div>
+        <a href="{% url 'activity_log' %}" style="color:var(--accent);font-size:.75rem;text-decoration:none;">Full activity log →</a>
+      </div>
       {% for log in logs %}
       <div style="padding:8px 0;border-bottom:1px solid var(--border);{% if forloop.last %}border-bottom:none;{% endif %}">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
           <div style="font-size:.8rem;font-weight:500;color:var(--text);">{{ log.get_action_display }}</div>
-          <div style="font-size:.7rem;color:var(--muted);">{{ log.timestamp|date:"d M, H:i" }}</div>
+          <div style="font-size:.7rem;color:var(--muted);white-space:nowrap;">{{ log.timestamp|date:"d M, H:i" }}</div>
         </div>
         {% if log.remarks %}<div style="font-size:.75rem;color:var(--text2);margin-top:2px;">{{ log.remarks }}</div>{% endif %}
         {% if log.performed_by %}<div style="font-size:.68rem;color:var(--muted);">by {{ log.performed_by.get_full_name|default:log.performed_by.username }}</div>{% endif %}
       </div>
       {% empty %}
-      <div style="text-align:center;color:var(--muted);padding:20px;font-size:.82rem;">No log entries yet.</div>
+      <div style="text-align:center;color:var(--muted);padding:20px;font-size:.82rem;">No changes logged yet. Edits to this asset will appear here.</div>
       {% endfor %}
     </div>
   </div>

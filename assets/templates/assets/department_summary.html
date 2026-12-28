@@ -3,22 +3,23 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
   <div>
-    <h4 style="font-weight:700;color:var(--text);">Department-Wise Summary Report</h4>
-    <div style="color:var(--text2);font-size:.85rem;">Fleet composition, maintenance health, and current value by department.</div>
+    <h4 style="font-weight:700;color:var(--text);">Department summary</h4>
+    <div style="color:var(--text2);font-size:.85rem;">A look at each department's assets, maintenance needs, and current value.</div>
   </div>
-  <a href="{% url 'asset_list' %}?export=pdf" class="btn btn-sm btn-outline-light"><i class="bi bi-file-earmark-pdf me-1"></i>Export Full Register (PDF)</a>
+  <a href="{% url 'asset_list' %}?export=pdf" class="btn btn-sm btn-outline-light" title="Download the full asset register as PDF"><i class="bi bi-file-earmark-pdf me-1"></i>Export full register (PDF)</a>
 </div>
 
 <div class="card-dark p-0 overflow-hidden">
   <table class="table-dark-custom w-100">
+    <caption class="visually-hidden">Asset counts, maintenance needs, and current value by department</caption>
     <thead><tr>
-      <th>Department</th><th>Total Assets</th><th>In Use</th><th>Maintenance</th><th>Retired</th>
-      <th>Overdue</th><th>Warranty Expiring</th><th>Current Value (₹)</th>
+      <th scope="col">Department</th><th scope="col">Total assets</th><th scope="col">In use</th><th scope="col">Maintenance</th><th scope="col">Retired</th>
+      <th scope="col">Needs attention</th><th scope="col">Warranty expiring soon</th><th scope="col">Current value (₹)</th>
     </tr></thead>
     <tbody>
     {% for r in rows %}
     <tr class="fade-in">
-      <td style="font-weight:600;color:var(--text);"><i class="bi bi-building me-2 c-blue"></i>{{ r.department.name }}</td>
+      <td style="font-weight:600;color:var(--text);"><i class="bi bi-building me-2" style="color:var(--accent);" aria-hidden="true"></i>{{ r.department.name }}</td>
       <td>{{ r.total }}</td>
       <td><span class="status-pill badge-in-use">{{ r.in_use }}</span></td>
       <td><span class="status-pill badge-maint">{{ r.maintenance }}</span></td>
@@ -28,13 +29,16 @@
       <td style="font-weight:600;">₹{{ r.current_value|floatformat:0 }}</td>
     </tr>
     {% empty %}
-    <tr><td colspan="8" style="text-align:center;padding:40px;color:var(--muted);">No departments configured yet.</td></tr>
+    <tr><td colspan="8" style="text-align:center;padding:40px;color:var(--muted);">
+      <i class="bi bi-building" style="font-size:1.8rem;display:block;margin-bottom:8px;" aria-hidden="true"></i>
+      No departments to report on yet. Once assets are assigned to a department, the summary will appear here — <a href="{% url 'asset_add' %}" style="color:var(--accent);">add an asset</a> to get started.
+    </td></tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
 
 {% if unassigned %}
-<div class="alert alert-warning mt-3"><i class="bi bi-exclamation-triangle me-2"></i>{{ unassigned }} asset(s) have no department assigned.</div>
+<div class="alert alert-warning mt-3" role="alert"><i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>{{ unassigned }} asset{{ unassigned|pluralize }} {{ unassigned|pluralize:'has,have' }} no department assigned yet. <a href="{% url 'asset_list' %}" style="text-decoration:underline;">Review the asset register</a>.</div>
 {% endif %}
 {% endblock %}

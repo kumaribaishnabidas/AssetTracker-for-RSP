@@ -10,19 +10,22 @@
 </style>
 {% endblock %}
 {% block content %}
-<div class="mb-4"><h4 style="font-weight:700;color:var(--text);"><i class="bi bi-grid-3x3-gap-fill me-2 c-purple"></i>Asset Utilization Heatmap</h4>
-  <div style="color:var(--text2);font-size:.82rem;">Locations with the highest share of idle (under-maintenance/retired) assets — darker red means more idle stock at that location.</div></div>
+<div class="mb-4"><h4 style="font-weight:700;color:var(--text);"><i class="bi bi-grid-3x3-gap-fill me-2" style="color:var(--at-purple, #7c3aed);" aria-hidden="true"></i>Asset utilization by location</h4>
+  <div style="color:var(--text2);font-size:.82rem;">Share of assets that are idle or retired at each location. Deeper red means more assets sitting unused there — a good place to start checking.</div></div>
 
 <div class="heat-grid">
   {% for r in rows %}
   <div class="heat-cell" style="background:{% if r.idle_score >= 60 %}rgba(255,69,96,.18){% elif r.idle_score >= 30 %}rgba(245,166,35,.15){% else %}rgba(0,201,122,.12){% endif %};">
-    <div class="heat-loc"><i class="bi bi-geo-alt me-1"></i>{{ r.location }}</div>
+    <div class="heat-loc"><i class="bi bi-geo-alt me-1" aria-hidden="true"></i>{{ r.location }}</div>
     <div class="heat-score" style="color:{% if r.idle_score >= 60 %}var(--danger){% elif r.idle_score >= 30 %}var(--warn){% else %}var(--success){% endif %};">{{ r.idle_score }}%</div>
-    <div class="heat-sub">idle/retired of {{ r.total }} assets</div>
-    <div class="heat-sub">{{ r.in_use }} in use · {{ r.maintenance }} maintenance · {{ r.retired }} retired · {{ r.transferred }} transferred</div>
+    <div class="heat-sub">idle or retired of {{ r.total }} asset{{ r.total|pluralize }}</div>
+    <div class="heat-sub">{{ r.in_use }} in use · {{ r.maintenance }} in maintenance · {{ r.retired }} retired · {{ r.transferred }} transferred</div>
   </div>
   {% empty %}
-  <div style="color:var(--muted);padding:30px;">No location data yet — add a location to your assets to populate this view.</div>
+  <div style="color:var(--muted);padding:30px;">
+    <i class="bi bi-geo-alt" style="font-size:1.8rem;display:block;margin-bottom:8px;" aria-hidden="true"></i>
+    No location data yet. Add a location to an asset and its utilization will show up here — <a href="{% url 'asset_list' %}" style="color:var(--accent);">go to the asset register</a>.
+  </div>
   {% endfor %}
 </div>
 {% endblock %}

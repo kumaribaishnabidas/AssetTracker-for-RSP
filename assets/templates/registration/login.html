@@ -4,24 +4,47 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Login · AssetTrack</title>
+<title>Sign in · AssetTrack</title>
 <link rel="icon" href="{% static 'assets/img/logo_icon.png' %}">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/5.3.2/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.1/font/bootstrap-icons.min.css" rel="stylesheet">
+<script>
+(function(){
+  var saved = localStorage.getItem('assettrack-theme');
+  if (saved === 'light' || saved === 'dark') document.documentElement.setAttribute('data-theme', saved);
+})();
+</script>
 <style>
+:root, [data-theme="dark"]{
+  --page-bg:#060d1a; --card-bg:rgba(13,21,38,.92); --input-bg:#111f35;
+  --border:#1a2e4a; --border2:#1e3a5f; --text:#e2e8f0; --text2:#8fa8c8;
+  --muted:#4a6080; --accent:#2b7fff; --accent2:#1d4ed8;
+  --success:#00c97a; --danger:#ff4560; --warn:#f5a623;
+  --glow:rgba(43,127,255,.4); --card-shadow:0 24px 60px rgba(0,0,0,.5);
+  --orb-opacity:.12;
+}
+[data-theme="light"]{
+  --page-bg:#f4f7fb; --card-bg:rgba(255,255,255,.96); --input-bg:#eef2f8;
+  --border:#dbe4f0; --border2:#c7d5e8; --text:#0f1c2e; --text2:#48597a;
+  --muted:#6f84a6; --accent:#2b6fff; --accent2:#1d4ed8;
+  --success:#0e9f6e; --danger:#dc2b45; --warn:#c2740a;
+  --glow:rgba(43,111,255,.18); --card-shadow:0 20px 50px rgba(15,28,46,.1);
+  --orb-opacity:.07;
+}
 *{box-sizing:border-box;margin:0;padding:0;}
+[hidden]{display:none!important;}
 body{
-  background:#060d1a;color:#e2e8f0;font-family:'Segoe UI',system-ui,sans-serif;
+  background:var(--page-bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;
   min-height:100vh;display:flex;align-items:center;justify-content:center;
-  position:relative;overflow:hidden;
+  position:relative;overflow:hidden;transition:background .25s,color .25s;
 }
 /* Logo pinned top-left corner, same spot as every other page in the app */
 .corner-logo{position:fixed;top:18px;left:20px;z-index:5;display:flex;align-items:center;gap:9px;}
-.corner-logo img{width:34px;height:34px;border-radius:8px;box-shadow:0 0 10px rgba(43,127,255,.4);}
-.corner-logo span{font-weight:700;font-size:.95rem;color:#e2e8f0;}
+.corner-logo img{width:34px;height:34px;border-radius:8px;box-shadow:0 0 10px var(--glow);}
+.corner-logo span{font-weight:700;font-size:.95rem;color:var(--text);}
 
 .bg-anim{position:fixed;inset:0;z-index:0;overflow:hidden;}
-.bg-anim span{position:absolute;border-radius:50%;filter:blur(80px);opacity:.12;animation:float 12s ease-in-out infinite;}
+.bg-anim span{position:absolute;border-radius:50%;filter:blur(80px);opacity:var(--orb-opacity);animation:float 12s ease-in-out infinite;}
 .bg-anim span:nth-child(1){width:400px;height:400px;background:#2b7fff;top:-100px;left:-100px;animation-delay:0s;}
 .bg-anim span:nth-child(2){width:350px;height:350px;background:#6366f1;bottom:-80px;right:-80px;animation-delay:-4s;}
 .bg-anim span:nth-child(3){width:250px;height:250px;background:#0ea5e9;top:40%;right:20%;animation-delay:-8s;}
@@ -30,72 +53,99 @@ body{
 .login-wrap{position:relative;z-index:1;width:100%;max-width:420px;padding:20px;}
 @keyframes cardIn{from{opacity:0;transform:translateY(24px) scale(.97);}to{opacity:1;transform:translateY(0) scale(1);}}
 .login-card{
-  background:rgba(13,21,38,0.9);border:1px solid rgba(43,127,255,0.2);
+  background:var(--card-bg);border:1px solid var(--border2);
   border-radius:20px;padding:36px 36px 28px;backdrop-filter:blur(20px);
-  box-shadow:0 24px 60px rgba(0,0,0,0.5),0 0 0 1px rgba(255,255,255,.04);
+  box-shadow:var(--card-shadow),0 0 0 1px rgba(127,127,127,.06);
   animation:cardIn .5s cubic-bezier(.2,.8,.3,1) both;
 }
 @keyframes shake{10%,90%{transform:translateX(-1px);}20%,80%{transform:translateX(2px);}30%,50%,70%{transform:translateX(-4px);}40%,60%{transform:translateX(4px);}}
 .shake{animation:shake .5s;}
 
 .logo-area{text-align:center;margin-bottom:24px;}
-.logo-area img{width:56px;height:56px;border-radius:13px;box-shadow:0 0 18px rgba(43,127,255,.45);}
-.logo-area h2{font-size:1.35rem;font-weight:700;color:#e2e8f0;margin-top:12px;letter-spacing:0.3px;}
-.logo-area p{font-size:.75rem;color:#2b7fff;letter-spacing:2px;text-transform:uppercase;font-weight:500;}
+.logo-area img{width:56px;height:56px;border-radius:13px;box-shadow:0 0 18px var(--glow);}
+.logo-area h2{font-size:1.35rem;font-weight:700;color:var(--text);margin-top:12px;}
+.logo-area p{font-size:.82rem;color:var(--text2);margin-top:3px;}
 
 .form-group{margin-bottom:16px;position:relative;}
-.input-label{font-size:.78rem;color:#8fa8c8;font-weight:500;margin-bottom:6px;display:block;letter-spacing:.3px;}
+.input-label{font-size:.8rem;color:var(--text2);font-weight:600;margin-bottom:6px;display:block;}
 .input-wrap{position:relative;}
-.input-icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#4a6080;font-size:.9rem;pointer-events:none;}
+.input-icon{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:.9rem;pointer-events:none;}
 .dark-input{
-  width:100%;background:#111f35;border:1px solid #1a2e4a;color:#e2e8f0;
+  width:100%;background:var(--input-bg);border:1px solid var(--border);color:var(--text);
   border-radius:10px;padding:11px 14px 11px 40px;font-size:.875rem;outline:none;
   transition:border-color .2s,box-shadow .2s;
 }
-.dark-input::placeholder{color:#2e4060;}
-.dark-input:focus{border-color:#2b7fff;box-shadow:0 0 0 3px rgba(43,127,255,.15);}
+.dark-input::placeholder{color:var(--muted);}
+.dark-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(43,127,255,.15);}
+#pwd{padding-right:44px;}
 
 /* Employee-ID suggestion popup (shows matching names above the input as they type) */
 .suggest-box{
-  position:absolute;bottom:calc(100% + 6px);left:0;right:0;background:#111f35;
-  border:1px solid #1e3a5f;border-radius:10px;overflow:hidden;z-index:20;
-  box-shadow:0 8px 24px rgba(0,0,0,.4);display:none;
+  position:absolute;bottom:calc(100% + 6px);left:0;right:0;background:var(--input-bg);
+  border:1px solid var(--border2);border-radius:10px;overflow:hidden;z-index:20;
+  box-shadow:0 8px 24px rgba(0,0,0,.25);display:none;
 }
 .suggest-box.show{display:block;animation:fadeDown .2s ease both;}
 @keyframes fadeDown{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:translateY(0);}}
-.suggest-item{padding:9px 14px;font-size:.8rem;color:#8fa8c8;cursor:pointer;display:flex;justify-content:space-between;}
-.suggest-item:hover{background:#0d1526;color:#e2e8f0;}
-.suggest-item b{color:#e2e8f0;}
+.suggest-item{padding:9px 14px;font-size:.8rem;color:var(--text2);cursor:pointer;display:flex;justify-content:space-between;gap:8px;}
+.suggest-item:hover{background:var(--card-bg);color:var(--text);}
+.suggest-item b{color:var(--text);}
 
 .remember-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:6px;}
-.check-label{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.8rem;color:#8fa8c8;}
-.check-label input[type=checkbox]{width:16px;height:16px;accent-color:#2b7fff;cursor:pointer;}
+.check-label{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.8rem;color:var(--text2);}
+.check-label input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:pointer;}
+.toggle-pwd{
+  background:none;border:none;color:var(--text2);font-size:.85rem;cursor:pointer;
+  padding:6px 8px;border-radius:6px;line-height:1;
+}
+.toggle-pwd:hover,.toggle-pwd:focus-visible{color:var(--accent);}
 
 .btn-login{
-  width:100%;background:linear-gradient(135deg,#2b7fff,#1d4ed8);color:#fff;border:none;
+  width:100%;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border:none;
   border-radius:10px;padding:13px;font-size:.95rem;font-weight:600;cursor:pointer;
-  transition:all .2s;letter-spacing:.3px;box-shadow:0 4px 16px rgba(43,127,255,.3);
+  transition:all .2s;box-shadow:0 4px 16px rgba(43,127,255,.25);
 }
-.btn-login:hover{transform:translateY(-1px);box-shadow:0 8px 24px rgba(43,127,255,.4);}
+.btn-login:hover{transform:translateY(-1px);box-shadow:0 8px 24px rgba(43,127,255,.35);}
 .btn-login:active{transform:translateY(0);}
 
-.fast-signin{display:flex;gap:10px;margin:18px 0;}
+.fast-signin{display:flex;gap:10px;margin:18px 0 8px;}
 .fast-btn{
-  flex:1;background:#0d1526;border:1px solid #1a2e4a;color:#8fa8c8;border-radius:10px;
-  padding:10px;font-size:.78rem;text-align:center;cursor:pointer;transition:all .2s;
+  flex:1;background:var(--input-bg);border:1px solid var(--border);color:var(--text2);
+  border-radius:10px;padding:10px;font:inherit;font-size:.8rem;text-align:center;cursor:pointer;transition:all .2s;
 }
-.fast-btn:hover{border-color:#2b7fff;color:#e2e8f0;}
+.fast-btn:hover{border-color:var(--accent);color:var(--text);}
 .fast-btn i{display:block;font-size:1.1rem;margin-bottom:3px;}
+.fast-hint{font-size:.75rem;color:var(--text2);line-height:1.45;}
 
-.error-box{
-  background:rgba(255,69,96,.1);border:1px solid rgba(255,69,96,.25);color:#ff4560;
-  border-radius:10px;padding:10px 14px;font-size:.82rem;margin-bottom:18px;display:flex;align-items:center;gap:8px;
+.status-banner,.error-box{
+  background:rgba(43,127,255,.1);background:color-mix(in srgb, var(--accent) 12%, transparent);
+  border:1px solid rgba(43,127,255,.25);border-color:color-mix(in srgb, var(--accent) 28%, transparent);
+  color:var(--text);border-radius:10px;padding:11px 14px;font-size:.82rem;line-height:1.45;
+  margin-bottom:16px;display:flex;align-items:flex-start;gap:9px;
 }
-.bottom-links{display:flex;justify-content:space-between;font-size:.78rem;margin-top:6px;}
-.bottom-links a{color:#8fa8c8;text-decoration:none;}
-.bottom-links a:hover{color:#2b7fff;}
-.footer-note{text-align:center;margin-top:22px;font-size:.7rem;color:#2e4060;line-height:1.6;}
-.divider{border:none;border-top:1px solid #1a2e4a;margin:18px 0;}
+.status-banner i,.error-box i{color:var(--accent);margin-top:2px;flex-shrink:0;}
+.status-banner.error,.error-box{
+  background:rgba(255,69,96,.1);background:color-mix(in srgb, var(--danger) 12%, transparent);
+  border-color:rgba(255,69,96,.25);border-color:color-mix(in srgb, var(--danger) 28%, transparent);
+}
+.status-banner.error i,.error-box i{color:var(--danger);}
+.status-banner.success{
+  background:rgba(0,201,122,.1);background:color-mix(in srgb, var(--success) 12%, transparent);
+  border-color:rgba(0,201,122,.25);border-color:color-mix(in srgb, var(--success) 28%, transparent);
+}
+.status-banner.success i{color:var(--success);}
+.error-hint{font-size:.76rem;color:var(--text2);margin-top:4px;}
+.bottom-links{display:flex;justify-content:space-between;gap:10px;font-size:.8rem;margin-top:14px;}
+.bottom-links a{color:var(--text2);text-decoration:none;}
+.bottom-links a:hover{color:var(--accent);}
+.footer-note{text-align:center;margin-top:20px;font-size:.78rem;color:var(--text2);line-height:1.6;}
+.divider{border:none;border-top:1px solid var(--border);margin:18px 0;}
+
+@media (prefers-reduced-motion: reduce){
+  .bg-anim span,.login-card,.suggest-box.show,.shake{animation:none!important;}
+  .btn-login,.fast-btn,.dark-input,.status-banner,.error-box{transition:none!important;}
+  .btn-login:hover{transform:none!important;}
+}
 </style>
 </head>
 <body>
@@ -103,75 +153,87 @@ body{
   <img src="{% static 'assets/img/logo_icon.png' %}" alt="AssetTrack">
   <span>AssetTrack</span>
 </div>
-<div class="bg-anim"><span></span><span></span><span></span></div>
+<div class="bg-anim" aria-hidden="true"><span></span><span></span><span></span></div>
 
 <div class="login-wrap">
   <div class="login-card" id="login-card">
     <div class="logo-area">
       <img src="{% static 'assets/img/logo_icon.png' %}" alt="AssetTrack logo">
       <h2>AssetTrack</h2>
-      <p>Track Smart. Audit Fast.</p>
+      <p>Asset tracking for the RSP team</p>
     </div>
 
     {% if error %}
-    <div class="error-box"><i class="bi bi-exclamation-circle-fill"></i> {{ error }}</div>
+    <div class="error-box" role="alert" aria-live="polite">
+      <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i>
+      <div>
+        {{ error }}
+        <div class="error-hint">Double-check your Employee ID and email, then try again. Need a fresh password? Use “Forgot password?” below.</div>
+      </div>
+    </div>
     {% endif %}
     {% if messages %}
-      {% for m in messages %}<div class="error-box" style="background:rgba(0,201,122,.1);border-color:rgba(0,201,122,.25);color:#00c97a;"><i class="bi bi-check-circle-fill"></i> {{ m }}</div>{% endfor %}
+      {% for m in messages %}
+      <div class="status-banner success" role="status" aria-live="polite">
+        <i class="bi bi-check-circle-fill" aria-hidden="true"></i><span>{{ m }}</span>
+      </div>
+      {% endfor %}
     {% endif %}
+    <div id="form-status" class="status-banner" role="alert" aria-live="polite" hidden></div>
 
     <form method="post" autocomplete="on" id="login-form">
       {% csrf_token %}
       <div class="form-group">
-        <label class="input-label">Employee ID</label>
+        <label class="input-label" for="emp-input">Employee ID</label>
         <div class="input-wrap">
-          <i class="bi bi-person-badge input-icon"></i>
-          <input type="text" name="employee_id" id="emp-input" class="dark-input" placeholder="e.g. RSP-EMP-001" autocomplete="off" required>
+          <i class="bi bi-person-badge input-icon" aria-hidden="true"></i>
+          <input type="text" name="employee_id" id="emp-input" class="dark-input" placeholder="e.g. RSP-EMP-001" autocomplete="username" required>
           <div class="suggest-box" id="suggest-box"></div>
         </div>
       </div>
       <div class="form-group">
-        <label class="input-label">Email Address</label>
+        <label class="input-label" for="email-input">Email address</label>
         <div class="input-wrap">
-          <i class="bi bi-envelope input-icon"></i>
-          <input type="email" name="email" class="dark-input" placeholder="your.email@example.com" required>
+          <i class="bi bi-envelope input-icon" aria-hidden="true"></i>
+          <input type="email" name="email" id="email-input" class="dark-input" placeholder="your.email@example.com" autocomplete="email" required>
         </div>
       </div>
       <div class="form-group">
-        <label class="input-label">Password</label>
+        <label class="input-label" for="pwd">Password</label>
         <div class="input-wrap">
-          <i class="bi bi-lock input-icon"></i>
-          <input type="password" name="password" id="pwd" class="dark-input" placeholder="••••••••" required>
+          <i class="bi bi-lock input-icon" aria-hidden="true"></i>
+          <input type="password" name="password" id="pwd" class="dark-input" placeholder="Your password" autocomplete="current-password" required>
+          <button type="button" id="toggle-pwd" class="toggle-pwd" aria-label="Show password" aria-pressed="false" aria-controls="pwd" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);">
+            <i class="bi bi-eye" id="eye-icon" aria-hidden="true"></i>
+          </button>
         </div>
       </div>
 
       <div class="remember-row">
-        <label class="check-label">
-          <input type="checkbox" name="remember_me"> Remember me for 100 days
+        <label class="check-label" for="remember-me">
+          <input type="checkbox" name="remember_me" id="remember-me"> Remember me for 100 days
         </label>
-        <button type="button" onclick="togglePwd()" style="background:none;border:none;color:#4a6080;font-size:.75rem;cursor:pointer;padding:0;">
-          <i class="bi bi-eye" id="eye-icon"></i> Show
-        </button>
       </div>
 
       <button type="submit" class="btn-login">
-        <i class="bi bi-box-arrow-in-right me-2"></i>Sign In
+        <i class="bi bi-box-arrow-in-right me-2" aria-hidden="true"></i>Sign in
       </button>
 
       <div class="bottom-links">
-        <a href="{% url 'register' %}"><i class="bi bi-person-plus me-1"></i>Create account</a>
-        <a href="{% url 'password_reset' %}"><i class="bi bi-question-circle me-1"></i>Forgot password?</a>
+        <a href="{% url 'register' %}"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>Create account</a>
+        <a href="{% url 'password_reset' %}"><i class="bi bi-question-circle me-1" aria-hidden="true"></i>Forgot password?</a>
       </div>
     </form>
 
     <div class="fast-signin">
-      <div class="fast-btn" id="passkey-btn"><i class="bi bi-fingerprint"></i>Passkey</div>
-      <div class="fast-btn" id="face-btn"><i class="bi bi-camera"></i>Face Sign-In</div>
+      <button type="button" class="fast-btn" id="passkey-btn" aria-label="Sign in with a passkey"><i class="bi bi-fingerprint" aria-hidden="true"></i>Passkey</button>
+      <button type="button" class="fast-btn" id="face-btn" aria-label="Sign in with face recognition"><i class="bi bi-camera" aria-hidden="true"></i>Face sign-in</button>
     </div>
+    <p class="fast-hint">Set up a passkey or face sign-in from your Profile page after signing in once. Have your Employee ID handy.</p>
 
     <hr class="divider">
     <div class="footer-note">
-      Authorised personnel only &nbsp;·&nbsp; AssetTrack Asset Management System
+      For RSP team members &nbsp;·&nbsp; Need access? Ask your coordinator.
     </div>
   </div>
 </div>
@@ -182,32 +244,35 @@ body{
 
 <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
 <script>
-function togglePwd(){
-  const p=document.getElementById('pwd'),e=document.getElementById('eye-icon');
-  if(p.type==='password'){p.type='text';e.className='bi bi-eye-slash';}
-  else{p.type='password';e.className='bi bi-eye';}
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+// ── Inline status banner inside the card (replaces browser popups) ──
+const statusBanner = document.getElementById('form-status');
+function showStatus(message, kind){
+  const k = kind || 'info';
+  const icons = { info:'bi-info-circle-fill', error:'bi-exclamation-circle-fill', success:'bi-check-circle-fill' };
+  statusBanner.className = 'status-banner ' + k;
+  statusBanner.innerHTML = '<i class="bi ' + (icons[k] || icons.info) + '" aria-hidden="true"></i><span></span>';
+  statusBanner.querySelector('span').textContent = message;
+  statusBanner.hidden = false;
 }
 
-// ── Success/failure sound feedback (synthesised, no external audio file needed) ──
-function beep(freq, dur, type){
-  try{
-    const ctxA = new (window.AudioContext||window.webkitAudioContext)();
-    const osc = ctxA.createOscillator(), gain = ctxA.createGain();
-    osc.type = type||'sine'; osc.frequency.value = freq;
-    osc.connect(gain); gain.connect(ctxA.destination);
-    gain.gain.setValueAtTime(0.08, ctxA.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctxA.currentTime + dur);
-    osc.start(); osc.stop(ctxA.currentTime + dur);
-  }catch(e){}
+function togglePwd(){
+  const p=document.getElementById('pwd'),e=document.getElementById('eye-icon'),btn=document.getElementById('toggle-pwd');
+  const showing = p.type === 'password';
+  p.type = showing ? 'text' : 'password';
+  e.className = showing ? 'bi bi-eye-slash' : 'bi bi-eye';
+  btn.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
+  btn.setAttribute('aria-pressed', String(showing));
 }
+document.getElementById('toggle-pwd').addEventListener('click', togglePwd);
 
 {% if error %}
-document.getElementById('login-card').classList.add('shake');
-beep(180, .35, 'sawtooth');
+if (!prefersReducedMotion.matches) document.getElementById('login-card').classList.add('shake');
 {% endif %}
 
 document.getElementById('login-form').addEventListener('submit', function(){
-  beep(660, .12, 'sine');
+  statusBanner.hidden = true;
 });
 
 // ── Employee-ID autosuggest: shows matching IDs/names as the person types ──
@@ -215,6 +280,7 @@ const empInput = document.getElementById('emp-input');
 const suggestBox = document.getElementById('suggest-box');
 let suggestTimer;
 empInput.addEventListener('input', function(){
+  if(!statusBanner.hidden) statusBanner.hidden = true;
   clearTimeout(suggestTimer);
   const q = this.value.trim();
   if(q.length < 1){ suggestBox.classList.remove('show'); return; }
@@ -253,13 +319,23 @@ function csrfToken(){
 }
 
 document.getElementById('passkey-btn').addEventListener('click', async () => {
-  if(!window.PublicKeyCredential){ alert('Passkeys are not supported in this browser.'); return; }
+  if(!window.PublicKeyCredential){
+    showStatus('Passkeys aren’t available in this browser. You can still sign in with your Employee ID, email and password.', 'error');
+    return;
+  }
   const employeeId = empInput.value.trim();
-  if(!employeeId){ alert('Type your Employee ID above first, then tap Passkey.'); empInput.focus(); return; }
+  if(!employeeId){
+    showStatus('Enter your Employee ID above first, then choose Passkey.', 'info');
+    empInput.focus();
+    return;
+  }
   try{
     const optsResp = await fetch(`/api/passkey/login-options/?employee_id=${encodeURIComponent(employeeId)}`);
     const opts = await optsResp.json();
-    if(!opts.ok){ alert(opts.error || 'No passkey registered for this Employee ID yet. Set one up from your Profile page after signing in normally once.'); return; }
+    if(!opts.ok){
+      showStatus(opts.error || 'No passkey is set up for this Employee ID yet. Sign in with your password once, then add a passkey from your Profile page.', 'error');
+      return;
+    }
 
     const publicKey = {
       challenge: b64urlToBuf(opts.challenge),
@@ -277,9 +353,11 @@ document.getElementById('passkey-btn').addEventListener('click', async () => {
       }),
     });
     const result = await resp.json();
-    if(result.ok){ beep(880, .15); window.location.href = result.redirect || '/'; }
-    else{ document.getElementById('login-card').classList.add('shake'); beep(180,.35,'sawtooth'); alert(result.error || 'Passkey sign-in failed.'); }
-  }catch(e){ alert('Passkey sign-in was cancelled or is unavailable on this device.'); }
+    if(result.ok){ showStatus('Passkey confirmed — opening your dashboard…', 'success'); window.location.href = result.redirect || '/'; }
+    else{ showStatus(result.error || 'That passkey didn’t work. Try again, or sign in with your password.', 'error'); }
+  }catch(e){
+    showStatus('Passkey sign-in was cancelled or isn’t available on this device. You can still sign in with your password.', 'error');
+  }
 });
 
 // ── Real face sign-in using face-api.js (loaded from CDN), computing an actual descriptor
@@ -307,17 +385,20 @@ document.getElementById('face-btn').addEventListener('click', async () => {
       .withFaceLandmarks().withFaceDescriptor();
     stream.getTracks().forEach(t => t.stop());
 
-    if(!detection){ alert('No face detected — try again facing the camera in good lighting.'); return; }
+    if(!detection){
+      showStatus('We couldn’t spot a face in the camera view. Try facing the camera directly in good lighting, then choose Face sign-in again.', 'error');
+      return;
+    }
 
     const resp = await fetch('/api/face/login-verify/', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
       body: JSON.stringify({ descriptor: Array.from(detection.descriptor) }),
     });
     const result = await resp.json();
-    if(result.ok){ beep(880, .15); window.location.href = result.redirect || '/'; }
-    else{ document.getElementById('login-card').classList.add('shake'); beep(180,.35,'sawtooth'); alert(result.error || 'Face not recognised.'); }
+    if(result.ok){ showStatus('Face matched — opening your dashboard…', 'success'); window.location.href = result.redirect || '/'; }
+    else{ showStatus(result.error || 'We couldn’t match that face. Try again in good lighting, or sign in with your password.', 'error'); }
   }catch(e){
-    alert('Camera unavailable, or your face has not been enrolled yet (do this from your Profile page after signing in normally once).');
+    showStatus('Camera unavailable, or your face hasn’t been enrolled yet. Check your browser’s camera permission, or sign in with your password once and set up face sign-in from your Profile page.', 'error');
   }
 });
 </script>

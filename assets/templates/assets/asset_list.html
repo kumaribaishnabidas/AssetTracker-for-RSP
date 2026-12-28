@@ -2,46 +2,52 @@
 {% block title %}Assets · AssetTrack{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-  <div><h4 style="font-weight:700;color:var(--text);margin-bottom:2px;">Asset Register</h4>
-    <div style="color:var(--text2);font-size:.82rem;">{{ total_matching }} asset(s) found · page {{ page_obj.number }} of {{ paginator.num_pages }}</div></div>
-  <div class="d-flex gap-2">
-    <a href="?{{ request.GET.urlencode }}&export=csv" class="btn btn-sm btn-outline-light"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
-    <a href="?{{ request.GET.urlencode }}&export=pdf" class="btn btn-sm btn-outline-light"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
-    <a href="{% url 'bulk_import' %}" class="btn btn-sm btn-outline-light"><i class="bi bi-upload me-1"></i>Bulk Import</a>
-    <a href="{% url 'asset_add' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>Add Asset</a>
+  <div><h4 style="font-weight:700;color:var(--text);margin-bottom:2px;">Asset register</h4>
+    <div style="color:var(--text2);font-size:.82rem;">Everything RSP tracks, in one place · {{ total_matching }} asset{{ total_matching|pluralize }} · page {{ page_obj.number }} of {{ paginator.num_pages }}</div></div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a href="?{{ request.GET.urlencode }}&export=csv" class="btn btn-sm btn-outline-light" title="Download this view as CSV"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
+    <a href="?{{ request.GET.urlencode }}&export=pdf" class="btn btn-sm btn-outline-light" title="Download this view as PDF"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
+    <a href="{% url 'bulk_import' %}" class="btn btn-sm btn-outline-light" title="Add many assets from a spreadsheet"><i class="bi bi-upload me-1"></i>Bulk import</a>
+    <a href="{% url 'asset_add' %}" class="btn btn-sm btn-primary" title="Add one asset to the register"><i class="bi bi-plus-lg me-1"></i>Add asset</a>
   </div>
 </div>
 
 <div class="card-dark mb-4">
   <form method="get" class="row g-2 align-items-end">
-    <div class="col-md-4"><input type="text" name="q" class="form-control" placeholder="Search ID, name, location..." value="{{ q }}"></div>
+    <div class="col-md-4">
+      <label for="asset-q" class="visually-hidden">Search assets</label>
+      <input id="asset-q" type="text" name="q" class="form-control" placeholder="Search ID, name, or location..." value="{{ q }}" aria-label="Search assets by ID, name, or location">
+    </div>
     <div class="col-md-3">
-      <select name="status" class="form-select">
-        <option value="">All Statuses</option>
+      <label for="asset-status" class="visually-hidden">Filter by status</label>
+      <select id="asset-status" name="status" class="form-select" aria-label="Filter by status">
+        <option value="">All statuses</option>
         {% for v,l in status_choices %}<option value="{{ v }}" {% if selected_status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
       </select>
     </div>
     <div class="col-md-3">
-      <select name="department" class="form-select">
-        <option value="">All Departments</option>
+      <label for="asset-dept" class="visually-hidden">Filter by department</label>
+      <select id="asset-dept" name="department" class="form-select" aria-label="Filter by department">
+        <option value="">All departments</option>
         {% for d in departments %}<option value="{{ d.id }}" {% if selected_dept == d.id|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
       </select>
     </div>
-    <div class="col-md-2"><button type="submit" class="btn btn-primary w-100"><i class="bi bi-search me-1"></i>Filter</button></div>
+    <div class="col-md-2"><button type="submit" class="btn btn-primary w-100"><i class="bi bi-search me-1"></i>Apply filters</button></div>
   </form>
+  <div style="font-size:.75rem;color:var(--muted);margin-top:10px;">Need a physical label? Open an asset and print its QR code to stick on it.</div>
 </div>
 
 <div class="card-dark p-0 overflow-hidden">
   <table class="table-dark-custom w-100">
     <thead><tr>
-      <th></th><th>Asset ID</th><th>Name</th><th>Category</th><th>Department</th>
-      <th>Location</th><th>Status</th><th>Maintenance</th><th>Warranty</th><th>Actions</th>
+      <th scope="col"><span class="visually-hidden">Category</span></th><th scope="col">Asset ID</th><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Department</th>
+      <th scope="col">Location</th><th scope="col">Status</th><th scope="col">Maintenance</th><th scope="col">Warranty</th><th scope="col">Actions</th>
     </tr></thead>
     <tbody>
     {% for a in assets %}
     <tr class="fade-in">
       <td style="width:34px;">
-        <i class="bi {% if a.category == 'MACHINERY' %}bi-gear-fill c-blue{% elif a.category == 'IT_EQUIPMENT' %}bi-laptop c-info{% elif a.category == 'TOOL' %}bi-tools c-warn{% elif a.category == 'FURNITURE' %}bi-door-closed c-purple{% else %}bi-box-seam c-green{% endif %}" style="font-size:1.05rem;"></i>
+        <i class="bi {% if a.category == 'MACHINERY' %}bi-gear-fill{% elif a.category == 'IT_EQUIPMENT' %}bi-laptop{% elif a.category == 'TOOL' %}bi-tools{% elif a.category == 'FURNITURE' %}bi-door-closed{% else %}bi-box-seam{% endif %}" style="font-size:1.05rem;color:{% if a.category == 'MACHINERY' %}var(--accent){% elif a.category == 'IT_EQUIPMENT' %}var(--info){% elif a.category == 'TOOL' %}var(--warn){% elif a.category == 'FURNITURE' %}var(--at-purple, #7c3aed){% else %}var(--success){% endif %};" aria-hidden="true"></i>
       </td>
       <td><code style="color:var(--accent);font-size:.8rem;">{{ a.asset_id }}</code></td>
       <td style="font-weight:500;color:var(--text);">{{ a.name }}</td>
@@ -55,7 +61,7 @@
         {% else %}<span class="status-pill badge-transf">Transferred</span>{% endif %}
       </td>
       <td>
-        {% if a.is_maintenance_overdue %}<span style="color:var(--danger);font-size:.75rem;font-weight:600;"><i class="bi bi-exclamation-circle me-1"></i>OVERDUE</span>
+        {% if a.is_maintenance_overdue %}<span style="color:var(--danger);font-size:.75rem;font-weight:600;"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>Needs attention</span>
         {% elif a.next_maintenance_date %}<span style="color:var(--warn);font-size:.75rem;">{{ a.next_maintenance_date|date:"d M Y" }}</span>
         {% else %}<span style="color:var(--muted);font-size:.75rem;">Not scheduled</span>{% endif %}
       </td>
@@ -67,14 +73,19 @@
       </td>
       <td>
         <div class="d-flex gap-1">
-          <a href="{% url 'asset_detail' a.asset_id %}" class="btn btn-sm" style="background:rgba(43,127,255,.15);color:#60a5fa;border:none;font-size:.75rem;padding:4px 8px;border-radius:6px;"><i class="bi bi-eye"></i></a>
-          <a href="{% url 'qr_label' a.asset_id %}" class="btn btn-sm" style="background:rgba(0,201,122,.1);color:#00c97a;border:none;font-size:.75rem;padding:4px 8px;border-radius:6px;" target="_blank"><i class="bi bi-qr-code"></i></a>
+          <a href="{% url 'asset_detail' a.asset_id %}" class="btn btn-sm" style="background:rgba(43,127,255,.15);color:var(--accent);border:none;font-size:.75rem;padding:4px 8px;border-radius:6px;" aria-label="View {{ a.name }}" title="View {{ a.name }}"><i class="bi bi-eye" aria-hidden="true"></i></a>
+          <a href="{% url 'qr_label' a.asset_id %}" class="btn btn-sm" style="background:rgba(0,201,122,.1);color:var(--success);border:none;font-size:.75rem;padding:4px 8px;border-radius:6px;" target="_blank" aria-label="Print QR label for {{ a.name }}" title="Print QR label for {{ a.name }}"><i class="bi bi-qr-code" aria-hidden="true"></i></a>
         </div>
       </td>
     </tr>
     {% empty %}
-    <tr><td colspan="9" style="text-align:center;padding:40px;color:var(--muted);">
-      <i class="bi bi-inbox" style="font-size:2rem;display:block;margin-bottom:8px;"></i>No assets found.
+    <tr><td colspan="10" style="text-align:center;padding:40px;color:var(--muted);">
+      <i class="bi bi-inbox" style="font-size:2rem;display:block;margin-bottom:8px;" aria-hidden="true"></i>
+      {% if q or selected_status or selected_dept %}
+        No assets match those filters. <a href="{% url 'asset_list' %}" style="color:var(--accent);">Clear the filters</a> to see the whole register.
+      {% else %}
+        The register is empty for now. <a href="{% url 'asset_add' %}" style="color:var(--accent);">Add your first asset</a>, or <a href="{% url 'bulk_import' %}" style="color:var(--accent);">import a spreadsheet</a>.
+      {% endif %}
     </td></tr>
     {% endfor %}
     </tbody>
@@ -83,22 +94,22 @@
 
 <!-- PAGINATION -->
 {% if paginator.num_pages > 1 %}
-<nav class="mt-4 d-flex justify-content-center">
+<nav class="mt-4 d-flex justify-content-center" aria-label="Asset register pages">
   <ul class="pagination">
     {% if page_obj.has_previous %}
-      <li class="page-item"><a class="page-link" href="?{{ querystring }}&page=1" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);">«</a></li>
-      <li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page_obj.previous_page_number }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);">‹</a></li>
+      <li class="page-item"><a class="page-link" href="?{{ querystring }}&page=1" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);" aria-label="First page" title="First page">«</a></li>
+      <li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page_obj.previous_page_number }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);" aria-label="Previous page" title="Previous page">‹</a></li>
     {% endif %}
     {% for num in paginator.page_range %}
       {% if num == page_obj.number %}
         <li class="page-item active"><span class="page-link" style="background:var(--accent);border-color:var(--accent);">{{ num }}</span></li>
       {% elif num > page_obj.number|add:"-3" and num < page_obj.number|add:"3" %}
-        <li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ num }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);">{{ num }}</a></li>
+        <li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ num }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);" aria-label="Page {{ num }}">{{ num }}</a></li>
       {% endif %}
     {% endfor %}
     {% if page_obj.has_next %}
-      <li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page_obj.next_page_number }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);">›</a></li>
-      <li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ paginator.num_pages }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);">»</a></li>
+      <li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page_obj.next_page_number }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);" aria-label="Next page" title="Next page">›</a></li>
+      <li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ paginator.num_pages }}" style="background:var(--bg2);border-color:var(--border2);color:var(--text2);" aria-label="Last page" title="Last page">»</a></li>
     {% endif %}
   </ul>
 </nav>

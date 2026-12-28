@@ -1,12 +1,13 @@
 {% extends "assets/base.html" %}
 {% block title %}Recycle Bin · AssetTrack{% endblock %}
 {% block content %}
-<div class="mb-4"><h4 style="font-weight:700;color:var(--text);"><i class="bi bi-trash3 me-2 c-red"></i>Recycle Bin</h4>
-  <div style="color:var(--text2);font-size:.82rem;">Deleted assets are kept here for audit purposes and can be restored at any time.</div></div>
+<div class="mb-4"><h4 style="font-weight:700;color:var(--text);"><i class="bi bi-trash3 me-2" style="color:var(--danger);" aria-hidden="true"></i>Recycle Bin</h4>
+  <div style="color:var(--text2);font-size:.82rem;">Deleted assets are held here rather than erased, so their history stays intact. Restore one whenever you need it back in the register.</div></div>
 
 <div class="card-dark p-0 overflow-hidden">
   <table class="table-dark-custom w-100">
-    <thead><tr><th>Asset ID</th><th>Name</th><th>Department</th><th>Deleted At</th><th>Deleted By</th><th></th></tr></thead>
+    <caption class="visually-hidden">Recently deleted assets that can be restored</caption>
+    <thead><tr><th scope="col">Asset ID</th><th scope="col">Name</th><th scope="col">Department</th><th scope="col">Deleted at</th><th scope="col">Deleted by</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
     <tbody>
     {% for a in assets %}
     <tr>
@@ -17,12 +18,15 @@
       <td style="font-size:.82rem;">{{ a.deleted_by.get_full_name|default:a.deleted_by.username|default:"—" }}</td>
       <td>
         <form method="post" action="{% url 'asset_restore' a.asset_id %}">{% csrf_token %}
-          <button class="btn btn-sm" style="background:rgba(0,201,122,.15);color:var(--success);border:none;"><i class="bi bi-arrow-counterclockwise me-1"></i>Restore</button>
+          <button type="submit" class="btn btn-sm" style="background:rgba(0,201,122,.15);color:var(--success);border:none;" aria-label="Restore {{ a.name }}" title="Restore {{ a.name }}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Restore</button>
         </form>
       </td>
     </tr>
     {% empty %}
-    <tr><td colspan="6" style="text-align:center;padding:40px;color:var(--muted);">Recycle Bin is empty.</td></tr>
+    <tr><td colspan="6" style="text-align:center;padding:40px;color:var(--muted);">
+      <i class="bi bi-trash3" style="font-size:1.8rem;display:block;margin-bottom:8px;" aria-hidden="true"></i>
+      Nothing in the Recycle Bin. Deleted assets will appear here until you restore them — <a href="{% url 'asset_list' %}" style="color:var(--accent);">back to the asset register</a>.
+    </td></tr>
     {% endfor %}
     </tbody>
   </table>

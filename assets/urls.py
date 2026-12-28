@@ -36,7 +36,7 @@ urlpatterns = [
     path("otp/resend/",                   views.otp_resend_view,         name="otp_resend"),
     path("api/employee-suggest/",         views.employee_suggest,        name="employee_suggest"),
 
-    # Pilot fast sign-in
+    # Optional convenience sign-in endpoints
     path("api/passkey/register-options/", views.passkey_register_options, name="passkey_register_options"),
     path("api/passkey/register-verify/",  views.passkey_register_verify,  name="passkey_register_verify"),
     path("api/passkey/login-options/",    views.passkey_login_options,    name="passkey_login_options"),

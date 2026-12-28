@@ -21,14 +21,14 @@ class EmployeeLoginForm(forms.Form):
     )
     remember_me = forms.BooleanField(
         required=False,
-        label="Remember me for 100 days",
+        label="Keep me signed in on this device",
+        help_text="Stay signed in for up to 100 days. Leave unchecked on shared computers.",
         widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
     )
 
 
 class EmployeeRegistrationForm(forms.Form):
-    """Self-service registration. Creates a User + EmployeeProfile; the person then signs in
-    separately afterwards (no auto-login), per the requested register-then-login flow."""
+    """Create a new employee account. The person signs in themselves once it's saved."""
     first_name = forms.CharField(max_length=150, widget=forms.TextInput(attrs={"class": "form-control dark-input", "placeholder": "First name"}))
     last_name  = forms.CharField(max_length=150, required=False, widget=forms.TextInput(attrs={"class": "form-control dark-input", "placeholder": "Last name"}))
     employee_id = forms.CharField(max_length=20, widget=forms.TextInput(attrs={"class": "form-control dark-input", "placeholder": "e.g. RSP-EMP-045"}))
@@ -43,22 +43,22 @@ class EmployeeRegistrationForm(forms.Form):
     def clean_employee_id(self):
         eid = self.cleaned_data["employee_id"].strip()
         if EmployeeProfile.objects.filter(employee_id__iexact=eid).exists():
-            raise forms.ValidationError("This Employee ID is already registered.")
+            raise forms.ValidationError("That Employee ID is already in use. Check your ID or ask your coordinator.")
         return eid
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
         if User.objects.filter(email__iexact=email).exists():
-            raise forms.ValidationError("An account with this email already exists.")
+            raise forms.ValidationError("There's already an account with this email. Try signing in instead.")
         return email
 
     def clean(self):
         cleaned = super().clean()
         p1, p2 = cleaned.get("password1"), cleaned.get("password2")
         if p1 and p2 and p1 != p2:
-            self.add_error("password2", "Passwords do not match.")
+            self.add_error("password2", "Those passwords don't match. Please enter the same password in both boxes.")
         if p1 and len(p1) < 8:
-            self.add_error("password1", "Password must be at least 8 characters long.")
+            self.add_error("password1", "Choose a password with at least 8 characters.")
         return cleaned
 
 
@@ -66,8 +66,8 @@ class BulkAssetUploadForm(forms.Form):
     """CSV or XLSX upload for registering many assets at once (hard ceiling enforced in the view)."""
     file = forms.FileField(
         widget=forms.ClearableFileInput(attrs={"class": "form-control", "accept": ".csv,.xlsx,.xls"}),
-        help_text="CSV or Excel (.xlsx) file. Columns: name, category, department, location, purchase_date, "
-                   "purchase_cost, useful_life_years, warranty_expiry_date, status. Max 5,000 rows per upload.",
+        help_text="Choose a CSV or Excel (.xlsx) file with columns: name, category, department, location, "
+                   "purchase_date, purchase_cost, useful_life_years, warranty_expiry_date, status. Up to 5,000 rows at a time.",
     )
     default_department = forms.ModelChoiceField(
         queryset=Department.objects.all(), required=False,
@@ -103,14 +103,15 @@ class AssetForm(forms.ModelForm):
             "salvage_value_pct":    forms.NumberInput(attrs={"class":"form-control","placeholder":"e.g. 10"}),
             "warranty_expiry_date": forms.DateInput(attrs={"class":"form-control","type":"date"}),
             "next_maintenance_date":forms.DateInput(attrs={"class":"form-control","type":"date"}),
-            "maintenance_notes":    forms.Textarea(attrs={"class":"form-control","rows":2,"placeholder":"Optional notes..."}),
+            "maintenance_notes":    forms.Textarea(attrs={"class":"form-control","rows":2,"placeholder":"Anything the next person should know? (optional)"}),
         }
 
 
 class AssetStatusUpdateForm(forms.ModelForm):
     remarks = forms.CharField(
         required=False,
-        widget=forms.TextInput(attrs={"class":"form-control","placeholder":"Optional remarks..."}),
+        label="Note for the history log",
+        widget=forms.TextInput(attrs={"class":"form-control","placeholder":"e.g. Serviced by the IT team (optional)"}),
     )
     class Meta:
         model  = Asset
@@ -135,7 +136,7 @@ class TransferRequestForm(forms.ModelForm):
         fields = ["to_department","reason"]
         widgets = {
             "to_department": forms.Select(attrs={"class":"form-select"}),
-            "reason":        forms.Textarea(attrs={"class":"form-control","rows":3,"placeholder":"Reason for transfer..."}),
+            "reason":        forms.Textarea(attrs={"class":"form-control","rows":3,"placeholder":"Why is this item moving? (helps the receiving team)"}),
         }
 
 

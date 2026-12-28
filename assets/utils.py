@@ -255,8 +255,9 @@ LOCATIONS = ["Block A, Ground Floor","Block B, 1st Floor","Shop Floor 2","Store 
 
 
 def generate_sample_assets(count, department_ids=None):
-    """Builds a list of unsaved Asset instances with randomised but realistic demo data.
-    Caller is responsible for bulk_create()-ing them (so QR codes are generated afterwards)."""
+    """Build unsaved Asset instances with realistic sample values for a new installation.
+
+    The caller bulk-creates them and then generates QR codes (bulk_create skips save())."""
     from assets.models import Asset, Department
     import uuid as _uuid
     depts = list(Department.objects.filter(id__in=department_ids)) if department_ids else list(Department.objects.all())
@@ -521,7 +522,7 @@ def send_login_otp(user):
         recipient_list=[user.email] if user.email else [],
         fail_silently=True,
     )
-    return code  # returned only so a dev/demo view can display it if email has no real inbox
+    return code  # displayed on screen only when DEMO_OTP_DISPLAY is enabled for console email
 
 
 def timezone_now():

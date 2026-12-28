@@ -10,32 +10,34 @@ body{background:#fff;font-family:'Segoe UI',sans-serif;display:flex;align-items:
 .label img{width:140px;height:auto;border:1px solid #e2e8f0;border-radius:4px;}
 .asset-id{font-family:monospace;font-size:.85rem;font-weight:700;color:#1F3864;margin-top:8px;}
 .asset-name{font-size:.72rem;color:#555;margin-top:3px;font-weight:500;}
-.label-footer{font-size:.6rem;color:#999;margin-top:8px;border-top:1px solid #e2e8f0;padding-top:6px;}
-.btn-print{margin:20px auto;display:block;background:#1F3864;color:#ffffff;border:none;padding:10px 28px;border-radius:8px;cursor:pointer;font-size:.875rem;}
+.label-footer{font-size:.6rem;color:#555;margin-top:8px;border-top:1px solid #e2e8f0;padding-top:6px;}
+.page-hint{text-align:center;font-size:.78rem;color:#555;margin:18px auto 0;max-width:320px;line-height:1.4;}
+.btn-print{margin:14px auto 20px;display:block;background:#1F3864;color:#ffffff;border:none;padding:10px 28px;border-radius:8px;cursor:pointer;font-size:.875rem;}
 .toggle-row{display:flex;gap:8px;justify-content:center;margin-top:14px;}
 .toggle-row button{background:#eef2f8;color:#1F3864;border:1px solid #cbd5e1;border-radius:6px;padding:5px 12px;font-size:.75rem;cursor:pointer;}
 .toggle-row button.active{background:#1F3864;color:#fff;}
-@media print{.btn-print,.toggle-row{display:none!important;}body{display:block;}
+@media print{.btn-print,.toggle-row,.page-hint{display:none!important;}body{display:block;}
   .label{margin:20px auto;page-break-inside:avoid;}}
 </style>
 </head>
 <body>
 <div>
   <div class="label">
-    <div class="label-header">ASSETTRACK</div>
-    {% if asset.qr_code %}<img id="img-qr" src="{{ asset.qr_code.url }}" alt="QR">{% endif %}
-    {% if asset.barcode %}<img id="img-barcode" src="{{ asset.barcode.url }}" alt="Barcode" style="display:none;">{% endif %}
+    <div class="label-header">AssetTrack</div>
+    {% if asset.qr_code %}<img id="img-qr" src="{{ asset.qr_code.url }}" alt="QR code for {{ asset.asset_id }}">{% endif %}
+    {% if asset.barcode %}<img id="img-barcode" src="{{ asset.barcode.url }}" alt="Barcode for {{ asset.asset_id }}" style="display:none;">{% endif %}
     <div class="asset-id">{{ asset.asset_id }}</div>
     <div class="asset-name">{{ asset.name }}</div>
-    <div class="label-footer">{{ asset.department|default:"Unassigned" }} · {{ asset.get_category_display }}<br>AssetTrack · Track Smart. Audit Fast.</div>
+    <div class="label-footer">{{ asset.department|default:"No department" }} · {{ asset.get_category_display }}<br>Scan to open this asset in AssetTrack</div>
   </div>
   {% if asset.barcode %}
   <div class="toggle-row">
-    <button id="btn-qr" class="active" onclick="showQR()">QR Code</button>
-    <button id="btn-barcode" onclick="showBarcode()">Barcode</button>
+    <button id="btn-qr" class="active" onclick="showQR()" title="Show the QR code">QR code</button>
+    <button id="btn-barcode" onclick="showBarcode()" title="Show the barcode">Barcode</button>
   </div>
   {% endif %}
-  <button class="btn-print" onclick="window.print()">🖨 Print Label</button>
+  <div class="page-hint">Stick this label on the asset so staff can scan it to open its record.</div>
+  <button type="button" class="btn-print" onclick="window.print()" title="Print this label">Print label</button>
 </div>
 <script>
 function showQR(){

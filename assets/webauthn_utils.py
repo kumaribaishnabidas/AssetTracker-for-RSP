@@ -1,22 +1,17 @@
-"""
-Minimal WebAuthn (passkey) support built without a third-party WebAuthn library, since this
-project was built without internet access to install one. It performs genuine cryptographic
-verification of the assertion signature (ECDSA / P-256, algorithm ES256 — the default for
-Windows Hello, Touch ID, and most Android platform authenticators), using only the
-`cryptography` package.
+"""Lightweight WebAuthn (passkey) verification using only the `cryptography` package.
 
-Known, deliberate limitations (documented rather than hidden):
-  - No attestation trust-chain validation (we accept "none"/"packed"/"fmt" formats alike and
-    only use authData, not attStmt) — fine for a first-party internal tool, not for scenarios
-    requiring hardware-attestation assurance.
-  - Only the ES256 (COSE alg -7, EC2/P-256) algorithm is supported. Most platform
-    authenticators default to this; RS256-only authenticators are not supported.
-  - Signature-counter cloning detection is best-effort (stored and compared, but not
-    hard-enforced) since many platform authenticators always report 0.
-  - Origin is checked against SITE_BASE_URL when set, otherwise not strictly enforced.
+Verifies assertion signatures with ECDSA / P-256 (ES256, COSE alg -7), the default for
+Windows Hello, Touch ID and most Android platform authenticators.
 
-For a production deployment handling external/untrusted devices, replace this module with a
-vetted library such as `py_webauthn` (Duo Labs) or `django-passkeys`.
+Scope limits to be aware of:
+  - No attestation trust-chain validation; only authData is used, not attStmt.
+  - ES256 only; RS256-only authenticators are not supported.
+  - Signature-counter cloning detection is best-effort, as many platform authenticators
+    always report 0.
+  - Origin is checked against SITE_BASE_URL when configured.
+
+For external or untrusted devices, replace this module with a vetted library such as
+`py_webauthn` or `django-passkeys`.
 """
 import hashlib
 import struct

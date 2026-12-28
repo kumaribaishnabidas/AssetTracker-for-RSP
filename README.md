@@ -1,77 +1,126 @@
-# AssetTrack — Digital Asset Management System
+# AssetTrack for RSP
 
-A Django-based asset tracking system built during a vocational training project, covering
-registration, QR-code tracking, maintenance & warranty scheduling, department transfers,
-bulk import, and dashboard analytics.
+A practical, human-friendly asset register for the RSP team. It keeps one trustworthy record of
+every item the organisation owns — who has it, where it is, when it was bought, and when it next
+needs care.
 
-## Quick Start
+Built with Django, with QR-code labels, maintenance reminders, department transfers, bulk import,
+consumable stock tracking, and plain-language reports.
+
+---
+
+## What you can do
+
+| Area | What it helps with |
+| --- | --- |
+| **Asset register** | Add, edit, search and filter assets; see purchase details, depreciation, warranty and useful-life progress; soft-delete with a restoreable recycle bin. |
+| **QR labels & scanning** | Every asset gets a QR label you can print. Scan it from a phone or use the camera/manual entry on the Scan page to open the item's full history. Optional barcode labels as an alternative. |
+| **Maintenance** | Track service dates, notes and overdue items; see a 30-day plan, on-time servicing trends, and asset condition on the dashboard. |
+| **Department transfers** | Request a move between departments and let the receiving coordinator approve or decline it, so custody is always clear. |
+| **Consumables** | Keep an eye on shared supplies with low-stock alerts on the dashboard. |
+| **Reports & exports** | Department summary, budget / cost-centre view, utilisation overview, activity log, and CSV / Excel / PDF exports. |
+| **Accounts & sign-in** | Employee ID + email + password login, optional 6-digit email code, self-service registration, profiles, and convenience passkey / face sign-in options. |
+| **Everyday comforts** | Light and dark themes, English / Hindi / Odia navigation labels, IST clock, notification centre, keyboard shortcuts (`/` to search, `?` for help), and a mobile-friendly layout. |
+
+---
+
+## Getting started
+
+You'll need Python 3.11+ (3.14 works too).
 
 ```bash
 python -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
-pip install django pillow qrcode reportlab openpyxl pandas cryptography
-pip install python-barcode   # optional — enables barcode labels as a QR alternative
+# Windows:
+venv\Scripts\activate
+# macOS / Linux:
+source venv/bin/activate
 
-python manage.py makemigrations assets
+pip install -r requirements.txt
+
 python manage.py migrate
-python manage.py createsuperuser   # creates your first login + a matching profile via /register/ is easier
-
-python manage.py runserver 0.0.0.0:8000
+python manage.py createsuperuser
+python manage.py runserver
 ```
 
-Then visit `http://127.0.0.1:8000/register/` to create your first employee account, and
-sign in at `/login/`. The dashboard will automatically seed ~50 demo assets on first load,
-and +100 more once per day after that (see `settings.DAILY_SEED_COUNT`).
+Open **http://127.0.0.1:8000/**. New team members can create an account at `/register/` and
+then sign in at `/login/`. The first visit to the dashboard seeds a small set of sample assets so
+the charts have something to show; you can switch that off with `ASSETTRACK_DAILY_SEED_COUNT=0`.
 
-## Important settings to review before deploying (`asset_management/settings.py`)
+---
 
-- **`SITE_BASE_URL`** — set this to the actual hostname/IP your team will use (e.g.
-  `http://192.168.1.50:8000`) so printed QR codes resolve correctly from any device on
-  the network, not just `localhost`.
-- **`EMAIL_BACKEND`** — currently the console backend (password-reset emails print to the
-  terminal). Point this at real SMTP settings before relying on "Forgot password" in production.
-- **`REMEMBER_ME_SESSION_SECONDS`**, **`BULK_UPLOAD_MAX_ROWS`**, **`DAILY_SEED_COUNT`** —
-  tune as needed.
+## Configuration
 
-## ⚠️ Features that are functional prototypes, not production-hardened
+All settings are read from environment variables, so the same code works on a laptop, an office
+LAN server, or a hosted deployment without editing Python files.
 
-- **Passkey (WebAuthn) sign-in** now performs **real cryptographic verification** — a genuine
-  ECDSA/P-256 (ES256) signature check via `assets/webauthn_utils.py`, built with only the
-  `cryptography` package (no internet access was available to install a dedicated WebAuthn
-  library). Deliberate, documented scope limits: ES256 only, no attestation trust-chain
-  validation, best-effort signature-counter handling. Read the module docstring before
-  relying on this for anything beyond an internal convenience login. For untrusted/external
-  devices, swap in a vetted library (`py_webauthn`, `django-passkeys`).
-- **Face sign-in** now uses **real face-api.js** (loaded from a CDN) computing an actual
-  128-d face descriptor in the browser — no raw images are ever sent to the server, only the
-  numeric vector. Still a demonstration-grade matcher (fixed Euclidean-distance threshold);
-  validate false-accept/false-reject rates before relying on it beyond a convenience login.
-- Both sit **alongside**, not instead of, the normal Employee ID + password login (with
-  optional email OTP second factor — see below), so there is always a secure fallback.
-- **Two-factor login (email OTP)**: `ENABLE_2FA_OTP = True` by default. Uses a hand-rolled,
-  hashed, 5-minute-expiry code — no third-party OTP library. The console email backend means
-  the code currently prints to your terminal, not a real inbox; the login page also echoes it
-  directly for demo convenience — **remove that line in `views.login_view` once you configure
-  real SMTP**, or set `ENABLE_2FA_OTP = False` to disable the extra step entirely.
-- **Barcode labels**: `Asset.generate_barcode()` requires `pip install python-barcode`. If
-  it's not installed, the app simply skips barcode generation and QR remains the primary
-  identifier — no error, no crash.
-- **Language toggle (EN/HI/OD)**: covers the main navigation labels via a client-side
-  dictionary (`base.html`), not the full app text. Extending it to every page would mean
-  wiring up Django's full `{% trans %}` / `.po` file pipeline, which needs `gettext` tooling
-  this sandbox didn't have — a natural next step if full localisation is required.
+Copy `.env.example` to `.env` and set the values that apply to you:
 
-## New in this round
+```bash
+cp .env.example .env
+```
 
-- Depreciation tracker, warranty alerts, department-wise summary, budget/cost-centre report,
-  asset utilization heatmap, activity/audit log (filterable + CSV export), consumables /
-  low-stock tracker with dashboard alerts, in-app Notification Center, soft-delete +
-  Recycle Bin, barcode-as-alternative-to-QR, and Excel (.xlsx) export.
-- New required packages: `pip install python-barcode` (optional, for barcodes) — everything
-  else (openpyxl, cryptography, pandas) was already in the original requirements.
+The ones worth reviewing before sharing AssetTrack with the team:
 
+| Setting | Why it matters |
+| --- | --- |
+| `DJANGO_SECRET_KEY` | Generate a fresh random key for any non-local deployment. |
+| `DJANGO_DEBUG` | Set to `False` outside local development. |
+| `DJANGO_ALLOWED_HOSTS` | Add the hostname or LAN IP people will actually open. |
+| `ASSETTRACK_SITE_BASE_URL` | Encoded into printed QR codes — set this to the real hostname/IP so scanned labels resolve on any device, not just `localhost`. |
+| `DJANGO_EMAIL_BACKEND` | The default `console` backend prints password-reset links and login codes to the terminal. Configure SMTP for real delivery. |
+| `ASSETTRACK_HIDE_DEMO_OTP` | Set to `True` once real email works, to stop the code appearing on screen. |
+| `DJANGO_SECURE_SSL_REDIRECT`, `*_COOKIE_SECURE` | Turn on when serving over HTTPS. |
+
+`python-dotenv` loads `.env` automatically when installed. Your host can also supply these as
+plain environment variables. **Never commit `.env`.**
+
+---
+
+## A note on sign-in extras
+
+Employee ID + password (with optional email OTP) is the primary sign-in method and always works
+as a fallback. Two convenience options sit alongside it:
+
+- **Passkeys** use real ES256 / P-256 cryptographic verification (`assets/webauthn_utils.py`) built
+  on `cryptography` alone. Scope is deliberately focused: ES256 only, no attestation trust-chain
+  validation, best-effort signature-counter checks. Fine for an internal convenience login; use a
+  vetted WebAuthn library if you need to support untrusted external devices.
+- **Face sign-in** uses `face-api.js` in the browser and sends only a numeric 128-value descriptor —
+  never the photo. Matching uses a simple distance threshold, so treat it as a convenience feature
+  rather than hardened biometric access control.
+
+Both are optional and can be ignored entirely if your team prefers passwords and email codes.
+
+---
 
 ## Project layout
 
-See the in-app "Bulk Import" help text for the expected CSV/XLSX columns, and
-`assets/utils.py` for the PDF/CSV export and dashboard chart logic.
+```text
+asset_management/   Django project settings and root URLs
+assets/
+  models.py         Data models (assets, departments, transfers, consumables, logs, OTPs)
+  views.py          Pages and JSON endpoints
+  forms.py          Form definitions and validation
+  utils.py          Charts, exports, QR/PDF generation, bulk import helpers
+  webauthn_utils.py ES256 passkey verification
+  templates/        Dashboard, app pages, and authentication screens
+  static/assets/img/Brand artwork
+  management/commands/seed_assets.py   Optional CLI demo seeding
+requirements.txt    Python dependencies
+.env.example        Configuration template
+```
+
+---
+
+## Checks and tests
+
+```bash
+python manage.py check
+python manage.py test
+```
+
+## Getting help
+
+Inside the app, click the **?** button in the top bar (or press `?`) for a quick guide to adding
+assets, scanning labels and requesting transfers. For account or access issues, ask your
+department coordinator.

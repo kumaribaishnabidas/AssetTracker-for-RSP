@@ -15,22 +15,25 @@
 .stat-card.green::before{background:var(--success);}
 .stat-card.warn::before{background:var(--warn);}
 .stat-card.red::before{background:var(--danger);}
-.stat-card.purple::before{background:#8b5cf6;}
+:root,[data-theme="dark"]{--at-purple:#a78bfa;}
+[data-theme="light"]{--at-purple:#7c3aed;}
+.stat-card.purple::before{background:var(--at-purple);}
 .stat-card.info::before{background:var(--info);}
-.stat-card:hover{transform:translateY(-3px);box-shadow:0 10px 30px rgba(0,0,0,.3);}
+.stat-card:hover{transform:translateY(-3px);box-shadow:var(--shadow,0 10px 30px rgba(0,0,0,.18));}
 .stat-icon{font-size:1.6rem;margin-bottom:10px;}
 .stat-num{font-size:2.4rem;font-weight:800;letter-spacing:-1px;line-height:1;}
-.stat-label{font-size:.78rem;color:var(--text2);margin-top:4px;text-transform:uppercase;letter-spacing:.6px;}
-.stat-sub{font-size:.7rem;color:var(--muted);margin-top:2px;}
-.c-blue{color:#60a5fa;} .c-green{color:#00c97a;} .c-warn{color:#f5a623;}
-.c-red{color:#ff4560;}  .c-purple{color:#a78bfa;} .c-info{color:#06b6d4;}
+.stat-label{font-size:.86rem;font-weight:600;color:var(--text);margin-top:6px;}
+.stat-sub{font-size:.76rem;color:var(--text2);margin-top:3px;line-height:1.35;}
+.c-blue{color:var(--accent);} .c-green{color:var(--success);} .c-warn{color:var(--warn);}
+.c-red{color:var(--danger);}  .c-purple{color:var(--at-purple);} .c-info{color:var(--info);}
 
 .chart-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:20px;}
-.chart-card h6{color:var(--text2);font-size:.78rem;text-transform:uppercase;letter-spacing:.8px;margin-bottom:16px;}
+.chart-card h6{color:var(--text);font-size:.95rem;font-weight:600;margin-bottom:4px;}
+.chart-card .card-note{color:var(--text2);font-size:.78rem;margin-bottom:14px;}
 
 .alert-item{
   display:flex;align-items:center;gap:12px;
-  padding:10px 14px;border-radius:10px;margin-bottom:8px;
+  padding:11px 14px;border-radius:10px;margin-bottom:8px;
   background:var(--bg3);border:1px solid var(--border);transition:border-color .2s;
 }
 .alert-item:hover{border-color:var(--border2);}
@@ -38,41 +41,61 @@
 .alert-item.soon{border-left:3px solid var(--warn);}
 .alert-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
 .dot-red{background:var(--danger);} .dot-warn{background:var(--warn);}
+.alert-hint{font-size:.7rem;color:var(--text2);margin-top:2px;line-height:1.35;}
 
-.log-item{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);}
+.log-item{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);}
 .log-item:last-child{border-bottom:none;}
 .log-icon{
   width:28px;height:28px;border-radius:50%;display:flex;align-items:center;
   justify-content:center;font-size:.7rem;flex-shrink:0;margin-top:2px;
 }
-.section-title{font-size:.85rem;font-weight:600;color:var(--text);margin-bottom:14px;
+.section-title{font-size:.95rem;font-weight:600;color:var(--text);margin-bottom:14px;
   display:flex;align-items:center;gap:8px;}
+.text-link{font-size:.78rem;color:var(--accent);text-decoration:none;font-weight:500;}
+.text-link:hover{text-decoration:underline;}
+
+.pill-past-due{background:rgba(255,69,96,.15);background:color-mix(in srgb, var(--danger) 15%, transparent);color:var(--danger);}
+.empty-state{text-align:center;padding:26px 16px;color:var(--text2);font-size:.84rem;line-height:1.55;}
+.empty-state i{font-size:1.8rem;color:var(--success);display:block;margin-bottom:10px;}
+.empty-state .empty-next{display:block;margin-top:8px;}
+
+.stock-chip{
+  background:rgba(245,166,35,.1);background:color-mix(in srgb, var(--warn) 12%, transparent);
+  border:1px solid rgba(245,166,35,.25);border-color:color-mix(in srgb, var(--warn) 28%, transparent);
+  border-radius:8px;padding:7px 12px;font-size:.8rem;
+}
+
+@media (prefers-reduced-motion: reduce){
+  .stat-card,.alert-item,.card-dark{transition:none!important;}
+  .stat-card:hover,.card-dark:hover{transform:none!important;}
+  .pulse-danger{animation:none!important;}
+}
 </style>
 {% endblock %}
 
 {% block content %}
 <!-- WELCOME BAR -->
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
   <div>
-    <h4 style="font-weight:700;color:var(--text);margin-bottom:2px;">
-      Welcome back, {{ request.user.get_full_name|default:request.user.username }} 👋
+    <h4 style="font-weight:700;color:var(--text);margin-bottom:4px;">
+      {{ greeting|default:"Welcome back" }}, {{ request.user.first_name|default:request.user.username }}
     </h4>
-    <div style="color:var(--text2);font-size:.85rem;">
-      <i class="bi bi-graph-up-arrow me-1"></i> Here's what's happening with your assets today.
+    <div style="color:var(--text2);font-size:.86rem;">
+      {% now "l, j F" %} · Here's a quick look at what needs attention across RSP today.
     </div>
   </div>
-  <div class="d-flex gap-2">
+  <div class="d-flex gap-2 flex-wrap">
     <a href="{% url 'department_summary' %}" class="btn btn-sm btn-outline-light">
-      <i class="bi bi-bar-chart-steps me-1"></i> Dept. Report
+      <i class="bi bi-bar-chart-steps me-1"></i> Department report
     </a>
     <a href="{% url 'bulk_import' %}" class="btn btn-sm btn-outline-light">
-      <i class="bi bi-upload me-1"></i> Bulk Import
+      <i class="bi bi-upload me-1"></i> Bulk import
     </a>
     <a href="{% url 'asset_list' %}?export=pdf" class="btn btn-sm btn-outline-light">
       <i class="bi bi-file-earmark-pdf me-1"></i> Export PDF
     </a>
     <a href="{% url 'asset_add' %}" class="btn btn-sm btn-primary">
-      <i class="bi bi-plus-lg me-1"></i> Add Asset
+      <i class="bi bi-plus-lg me-1"></i> Add asset
     </a>
   </div>
 </div>
@@ -83,28 +106,32 @@
     <div class="stat-card blue">
       <div class="stat-icon c-blue"><i class="bi bi-box-seam-fill"></i></div>
       <div class="stat-num c-blue" data-counter="{{ total }}">0</div>
-      <div class="stat-label">Total Assets</div>
+      <div class="stat-label">Total assets</div>
+      <div class="stat-sub">Everything on the register</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="stat-card green">
       <div class="stat-icon c-green"><i class="bi bi-check-circle-fill"></i></div>
       <div class="stat-num c-green" data-counter="{{ in_use }}">0</div>
-      <div class="stat-label">In Use</div>
+      <div class="stat-label">In use</div>
+      <div class="stat-sub">Out with teams</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="stat-card warn">
       <div class="stat-icon c-warn"><i class="bi bi-wrench-adjustable-circle-fill"></i></div>
       <div class="stat-num c-warn" data-counter="{{ maint }}">0</div>
-      <div class="stat-label">Maintenance</div>
+      <div class="stat-label">In servicing</div>
+      <div class="stat-sub">Being looked after</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="stat-card red {% if overdue > 0 %}pulse-danger{% endif %}">
       <div class="stat-icon c-red"><i class="bi bi-exclamation-triangle-fill"></i></div>
       <div class="stat-num c-red" data-counter="{{ overdue }}">0</div>
-      <div class="stat-label">Overdue</div>
+      <div class="stat-label">Past due</div>
+      <div class="stat-sub">{% if overdue > 0 %}Could use a service soon{% else %}All servicing is up to date{% endif %}</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
@@ -112,20 +139,23 @@
       <div class="stat-icon c-info"><i class="bi bi-arrow-left-right"></i></div>
       <div class="stat-num c-info" data-counter="{{ transf }}">0</div>
       <div class="stat-label">Transferred</div>
+      <div class="stat-sub">Moved to another department</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="stat-card purple">
       <div class="stat-icon c-purple"><i class="bi bi-clock-history"></i></div>
       <div class="stat-num c-purple" data-counter="{{ pending_transfers }}">0</div>
-      <div class="stat-label">Pending Transfers</div>
+      <div class="stat-label">Awaiting approval</div>
+      <div class="stat-sub">Transfer requests to review</div>
     </div>
   </div>
   <div class="col-6 col-md-4 col-xl-2">
     <div class="stat-card info">
       <div class="stat-icon c-info"><i class="bi bi-cash-stack"></i></div>
       <div class="stat-num c-info" style="font-size:1.6rem;">₹{{ current_value|floatformat:0 }}</div>
-      <div class="stat-label">Current Fleet Value</div>
+      <div class="stat-label">Current fleet value</div>
+      <div class="stat-sub">Estimated today</div>
     </div>
   </div>
 </div>
@@ -134,7 +164,8 @@
 <div class="row g-3 mb-4">
   <div class="col-lg-5">
     <div class="chart-card h-100">
-      <h6><i class="bi bi-pie-chart-fill me-2 c-blue"></i>Assets by Status</h6>
+      <h6><i class="bi bi-pie-chart-fill me-2 c-blue"></i>Where things stand</h6>
+      <div class="card-note">How our assets are placed right now</div>
       <div style="position:relative;height:240px;">
         <canvas id="pieChart"></canvas>
       </div>
@@ -142,7 +173,8 @@
   </div>
   <div class="col-lg-7">
     <div class="chart-card h-100">
-      <h6><i class="bi bi-bar-chart-fill me-2 c-blue"></i>Assets by Department</h6>
+      <h6><i class="bi bi-bar-chart-fill me-2 c-blue"></i>Across departments</h6>
+      <div class="card-note">Where the most assets are being used</div>
       <div style="position:relative;height:240px;">
         <canvas id="barChart"></canvas>
       </div>
@@ -154,7 +186,8 @@
 <div class="row g-3 mb-4">
   <div class="col-lg-4">
     <div class="chart-card h-100">
-      <h6><i class="bi bi-graph-up me-2 c-green"></i>Maintenance Accuracy Trend (On-Time %)</h6>
+      <h6><i class="bi bi-graph-up me-2 c-green"></i>On-time servicing</h6>
+      <div class="card-note">Share of services completed on schedule</div>
       <div style="position:relative;height:220px;">
         <canvas id="accuracyChart"></canvas>
       </div>
@@ -162,7 +195,8 @@
   </div>
   <div class="col-lg-4">
     <div class="chart-card h-100">
-      <h6><i class="bi bi-heart-pulse me-2 c-red"></i>Asset Health Breakdown</h6>
+      <h6><i class="bi bi-heart-pulse me-2 c-red"></i>Asset condition</h6>
+      <div class="card-note">A simple view of overall health</div>
       <div style="position:relative;height:220px;">
         <canvas id="healthChart"></canvas>
       </div>
@@ -170,7 +204,8 @@
   </div>
   <div class="col-lg-4">
     <div class="chart-card h-100">
-      <h6><i class="bi bi-graph-down me-2 c-warn"></i>Failed-to-Maintain Trend</h6>
+      <h6><i class="bi bi-graph-down me-2 c-warn"></i>Missed maintenance</h6>
+      <div class="card-note">Assets past their service date</div>
       <div style="position:relative;height:220px;">
         <canvas id="failChart"></canvas>
       </div>
@@ -178,30 +213,30 @@
   </div>
 </div>
 
-<!-- ASSET LIFECYCLE WORKFLOW -->
+<!-- HOW AN ASSET MOVES THROUGH RSP -->
 <div class="card-dark mb-4">
-  <div class="section-title"><i class="bi bi-diagram-3 c-blue"></i> Asset Lifecycle Workflow</div>
+  <div class="section-title"><i class="bi bi-diagram-3 c-blue"></i> How an asset moves through RSP</div>
   <div class="workflow-row">
-    <div class="wf-step wf-green"><i class="bi bi-plus-circle"></i><span>Asset Registered</span></div>
+    <div class="wf-step wf-green"><i class="bi bi-plus-circle"></i><span>Registered</span></div>
     <div class="wf-arrow"><i class="bi bi-arrow-right"></i></div>
-    <div class="wf-step wf-blue"><i class="bi bi-check2-circle"></i><span>In Use</span></div>
+    <div class="wf-step wf-blue"><i class="bi bi-check2-circle"></i><span>In use</span></div>
     <div class="wf-arrow"><i class="bi bi-arrow-right"></i></div>
-    <div class="wf-step wf-warn"><i class="bi bi-tools"></i><span>Maintenance Due</span></div>
+    <div class="wf-step wf-warn"><i class="bi bi-tools"></i><span>Service due</span></div>
     <div class="wf-arrow"><i class="bi bi-arrow-right"></i></div>
-    <div class="wf-step wf-red"><i class="bi bi-wrench-adjustable"></i><span>Under Maintenance</span></div>
+    <div class="wf-step wf-red"><i class="bi bi-wrench-adjustable"></i><span>In servicing</span></div>
     <div class="wf-arrow"><i class="bi bi-arrow-return-right"></i></div>
-    <div class="wf-step wf-blue"><i class="bi bi-check2-circle"></i><span>Back In Use</span></div>
+    <div class="wf-step wf-blue"><i class="bi bi-check2-circle"></i><span>Back in use</span></div>
   </div>
   <div class="workflow-row mt-2">
-    <div class="wf-step wf-purple"><i class="bi bi-arrow-left-right"></i><span>Transfer Requested</span></div>
+    <div class="wf-step wf-purple"><i class="bi bi-arrow-left-right"></i><span>Transfer requested</span></div>
     <div class="wf-arrow"><i class="bi bi-arrow-right"></i></div>
-    <div class="wf-step wf-blue"><i class="bi bi-person-check"></i><span>Admin Review</span></div>
+    <div class="wf-step wf-blue"><i class="bi bi-person-check"></i><span>Coordinator approval</span></div>
     <div class="wf-arrow"><i class="bi bi-arrow-right"></i></div>
-    <div class="wf-step wf-green"><i class="bi bi-check-circle"></i><span>Approved → New Dept.</span></div>
+    <div class="wf-step wf-green"><i class="bi bi-check-circle"></i><span>Approved · new department</span></div>
     <div class="wf-arrow-or">or</div>
-    <div class="wf-step wf-grey"><i class="bi bi-x-circle"></i><span>Rejected</span></div>
+    <div class="wf-step wf-grey"><i class="bi bi-x-circle"></i><span>Not approved</span></div>
     <div class="wf-arrow"><i class="bi bi-arrow-right"></i></div>
-    <div class="wf-step wf-grey"><i class="bi bi-archive"></i><span>Retired (end of life)</span></div>
+    <div class="wf-step wf-grey"><i class="bi bi-archive"></i><span>Retired at end of life</span></div>
   </div>
 </div>
 
@@ -209,7 +244,8 @@
 <div class="row g-3 mb-4">
   <div class="col-lg-7">
     <div class="chart-card h-100">
-      <h6><i class="bi bi-bar-chart-steps me-2 c-blue"></i>Asset Lifecycle Timeline (% of Useful Life Elapsed)</h6>
+      <h6><i class="bi bi-hourglass-split me-2 c-blue"></i>How much useful life is used</h6>
+      <div class="card-note">Percentage of expected life elapsed for each asset</div>
       <div style="position:relative;height:260px;">
         <canvas id="timelineChart"></canvas>
       </div>
@@ -217,7 +253,8 @@
   </div>
   <div class="col-lg-5">
     <div class="chart-card h-100">
-      <h6><i class="bi bi-calendar-week me-2 c-warn"></i>This Month's Maintenance (Week-Wise)</h6>
+      <h6><i class="bi bi-calendar-week me-2 c-warn"></i>Servicing this month</h6>
+      <div class="card-note">Assets due, week by week</div>
       <div style="position:relative;height:260px;">
         <canvas id="weekChart"></canvas>
       </div>
@@ -227,37 +264,38 @@
 
 <!-- 1-MONTH MAINTENANCE TABLE -->
 <div class="card-dark mb-4">
-  <div class="d-flex justify-content-between align-items-center mb-2">
-    <div class="section-title mb-0"><i class="bi bi-calendar-month c-info"></i> Complete 1-Month Maintenance Plan ({{ month_total }})</div>
-    <a href="{% url 'maintenance_list' %}" style="font-size:.75rem;color:var(--accent);text-decoration:none;">Full schedule →</a>
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <div class="section-title mb-0"><i class="bi bi-calendar-month c-info"></i> Coming up in the next 30 days ({{ month_total }})</div>
+    <a href="{% url 'maintenance_list' %}" class="text-link">Full schedule →</a>
   </div>
   <table class="table-dark-custom w-100">
-    <thead><tr><th>Asset</th><th>Department</th><th>Category</th><th>Due Date</th><th>Status</th></tr></thead>
+    <thead><tr><th>Asset</th><th>Department</th><th>Category</th><th>Due date</th><th>Status</th></tr></thead>
     <tbody>
     {% for a in month_table %}
     <tr>
-      <td><a href="{% url 'asset_detail' a.asset_id %}" style="color:var(--text);text-decoration:none;font-weight:500;">{{ a.name }}</a><div style="font-size:.7rem;color:var(--muted);">{{ a.asset_id }}</div></td>
+      <td><a href="{% url 'asset_detail' a.asset_id %}" style="color:var(--text);text-decoration:none;font-weight:500;">{{ a.name }}</a><div style="font-size:.7rem;color:var(--text2);">{{ a.asset_id }}</div></td>
       <td style="font-size:.82rem;">{{ a.department|default:"—" }}</td>
       <td style="font-size:.82rem;color:var(--text2);">{{ a.get_category_display }}</td>
       <td style="font-size:.82rem;">{{ a.next_maintenance_date|date:"d M Y" }}</td>
-      <td>{% if a.is_maintenance_overdue %}<span class="status-pill" style="background:rgba(255,69,96,.15);color:var(--danger);">Overdue</span>{% else %}<span class="status-pill badge-maint">Upcoming</span>{% endif %}</td>
+      <td>{% if a.is_maintenance_overdue %}<span class="status-pill pill-past-due">Past due</span>{% else %}<span class="status-pill badge-maint">Upcoming</span>{% endif %}</td>
     </tr>
     {% empty %}
-    <tr><td colspan="5" style="text-align:center;padding:24px;color:var(--muted);">Nothing scheduled in the next 30 days.</td></tr>
+    <tr><td colspan="5" class="empty-state">Nothing scheduled in the next 30 days — a little breathing room. <span class="empty-next"><a href="{% url 'maintenance_list' %}" class="text-link">See the full maintenance schedule →</a></span></td></tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
 
 {% if low_stock %}
-<div class="card-dark mb-4" style="border-color:rgba(245,166,35,.3);">
-  <div class="d-flex justify-content-between align-items-center mb-2">
-    <div class="section-title mb-0"><i class="bi bi-box-seam c-warn"></i> Low-Stock Consumables ({{ low_stock_count }})</div>
-    <a href="{% url 'consumables_list' %}?low=1" style="font-size:.75rem;color:var(--accent);text-decoration:none;">Manage stock →</a>
+<div class="card-dark mb-4" style="border-color:rgba(245,166,35,.35);">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+    <div class="section-title mb-0"><i class="bi bi-box-seam c-warn"></i> Running low on supplies ({{ low_stock_count }})</div>
+    <a href="{% url 'consumables_list' %}?low=1" class="text-link">Manage stock →</a>
   </div>
+  <p style="font-size:.8rem;color:var(--text2);margin-bottom:12px;">Worth topping up before these run out.</p>
   <div class="d-flex flex-wrap gap-2">
     {% for c in low_stock %}
-    <div style="background:rgba(245,166,35,.1);border:1px solid rgba(245,166,35,.25);border-radius:8px;padding:6px 12px;font-size:.78rem;">
+    <div class="stock-chip">
       <span style="font-weight:600;color:var(--text);">{{ c.name }}</span>
       <span style="color:var(--warn);"> — {{ c.quantity_on_hand }} {{ c.get_unit_display }} left</span>
     </div>
@@ -270,39 +308,35 @@
   <div class="col-lg-4">
     <div class="card-dark h-100">
       <div class="section-title">
-        <i class="bi bi-tools c-warn"></i> Maintenance Alerts
-        <span class="ms-auto"><a href="{% url 'maintenance_list' %}" style="font-size:.75rem;color:var(--accent);text-decoration:none;">View all →</a></span>
+        <i class="bi bi-tools c-warn"></i> Needs a service
+        <span class="ms-auto"><a href="{% url 'maintenance_list' %}" class="text-link">View all →</a></span>
       </div>
       {% for a in overdue_assets %}
       <div class="alert-item overdue">
-        <div class="alert-dot dot-red pulse-danger"></div>
+        <div class="alert-dot dot-red"></div>
         <div style="flex:1;">
-          <div style="font-size:.82rem;font-weight:600;color:var(--text);">{{ a.name }}</div>
-          <div style="font-size:.72rem;color:var(--muted);">{{ a.asset_id }} · {{ a.department }}</div>
+          <div style="font-size:.84rem;font-weight:600;color:var(--text);">{{ a.name }}</div>
+          <div style="font-size:.72rem;color:var(--text2);">{{ a.asset_id }} · {{ a.department }}</div>
+          <div class="alert-hint">Past due since {{ a.next_maintenance_date|date:"d M" }} — please arrange a check.</div>
         </div>
-        <div style="font-size:.72rem;color:var(--danger);text-align:right;">
-          <i class="bi bi-exclamation-circle"></i> OVERDUE<br>{{ a.next_maintenance_date|date:"d M" }}
-        </div>
-        <a href="{% url 'asset_detail' a.asset_id %}" class="btn btn-sm" style="background:rgba(255,69,96,.1);color:#ff4560;border:none;padding:3px 8px;font-size:.7rem;">View</a>
+        <a href="{% url 'asset_detail' a.asset_id %}" class="btn btn-sm" style="background:rgba(255,69,96,.12);background:color-mix(in srgb, var(--danger) 12%, transparent);color:var(--danger);border:none;padding:4px 9px;font-size:.72rem;">View</a>
       </div>
       {% endfor %}
       {% for a in due_soon %}
       <div class="alert-item soon">
         <div class="alert-dot dot-warn"></div>
         <div style="flex:1;">
-          <div style="font-size:.82rem;font-weight:600;color:var(--text);">{{ a.name }}</div>
-          <div style="font-size:.72rem;color:var(--muted);">{{ a.asset_id }} · {{ a.department }}</div>
+          <div style="font-size:.84rem;font-weight:600;color:var(--text);">{{ a.name }}</div>
+          <div style="font-size:.72rem;color:var(--text2);">{{ a.asset_id }} · {{ a.department }}</div>
+          <div class="alert-hint">Due {{ a.next_maintenance_date|date:"d M" }} — worth planning ahead.</div>
         </div>
-        <div style="font-size:.72rem;color:var(--warn);text-align:right;">
-          Due {{ a.next_maintenance_date|date:"d M" }}
-        </div>
-        <a href="{% url 'asset_detail' a.asset_id %}" class="btn btn-sm" style="background:rgba(245,166,35,.1);color:#f5a623;border:none;padding:3px 8px;font-size:.7rem;">View</a>
+        <a href="{% url 'asset_detail' a.asset_id %}" class="btn btn-sm" style="background:rgba(245,166,35,.12);background:color-mix(in srgb, var(--warn) 12%, transparent);color:var(--warn);border:none;padding:4px 9px;font-size:.72rem;">View</a>
       </div>
       {% endfor %}
       {% if not overdue_assets and not due_soon %}
-      <div style="text-align:center;padding:30px;color:var(--muted);">
-        <i class="bi bi-check-circle" style="font-size:1.8rem;color:var(--success);display:block;margin-bottom:8px;"></i>
-        All maintenance up to date
+      <div class="empty-state">
+        <i class="bi bi-check-circle" style="color:var(--success);"></i>
+        Everything's up to date right now. No servicing is due — you can review the <a href="{% url 'maintenance_list' %}" class="text-link">full schedule</a> anytime.
       </div>
       {% endif %}
     </div>
@@ -311,25 +345,23 @@
   <div class="col-lg-4">
     <div class="card-dark h-100">
       <div class="section-title">
-        <i class="bi bi-shield-exclamation c-info"></i> Warranty Alerts
-        <span class="ms-auto"><a href="{% url 'maintenance_list' %}" style="font-size:.75rem;color:var(--accent);text-decoration:none;">View all →</a></span>
+        <i class="bi bi-shield-exclamation c-info"></i> Warranties ending soon
+        <span class="ms-auto"><a href="{% url 'asset_list' %}" class="text-link">View assets →</a></span>
       </div>
       {% for a in warranty_expiring %}
       <div class="alert-item soon">
         <div class="alert-dot dot-warn"></div>
         <div style="flex:1;">
-          <div style="font-size:.82rem;font-weight:600;color:var(--text);">{{ a.name }}</div>
-          <div style="font-size:.72rem;color:var(--muted);">{{ a.asset_id }} · {{ a.department }}</div>
+          <div style="font-size:.84rem;font-weight:600;color:var(--text);">{{ a.name }}</div>
+          <div style="font-size:.72rem;color:var(--text2);">{{ a.asset_id }} · {{ a.department }}</div>
+          <div class="alert-hint">Ends {{ a.warranty_expiry_date|date:"d M" }} — check cover or renewal.</div>
         </div>
-        <div style="font-size:.72rem;color:var(--warn);text-align:right;">
-          Expires {{ a.warranty_expiry_date|date:"d M" }}
-        </div>
-        <a href="{% url 'asset_detail' a.asset_id %}" class="btn btn-sm" style="background:rgba(245,166,35,.1);color:#f5a623;border:none;padding:3px 8px;font-size:.7rem;">View</a>
+        <a href="{% url 'asset_detail' a.asset_id %}" class="btn btn-sm" style="background:rgba(245,166,35,.12);background:color-mix(in srgb, var(--warn) 12%, transparent);color:var(--warn);border:none;padding:4px 9px;font-size:.72rem;">View</a>
       </div>
       {% empty %}
-      <div style="text-align:center;padding:30px;color:var(--muted);">
-        <i class="bi bi-shield-check" style="font-size:1.8rem;color:var(--success);display:block;margin-bottom:8px;"></i>
-        No warranties expiring soon
+      <div class="empty-state">
+        <i class="bi bi-shield-check" style="color:var(--success);"></i>
+        No warranties are ending in the next 30 days. Nothing to chase here — check <a href="{% url 'asset_list' %}" class="text-link">asset details</a> anytime.
       </div>
       {% endfor %}
     </div>
@@ -338,23 +370,25 @@
   <div class="col-lg-4">
     <div class="card-dark h-100">
       <div class="section-title">
-        <i class="bi bi-activity c-blue"></i> Recent Activity
+        <i class="bi bi-activity c-blue"></i> Latest updates
       </div>
       {% for log in recent_logs %}
       <div class="log-item">
-        <div class="log-icon" style="background:{% if log.action == 'CREATED' %}rgba(0,201,122,.15){% elif log.action == 'STATUS_CHANGE' %}rgba(43,127,255,.15){% elif log.action == 'MAINTENANCE_SCHEDULED' %}rgba(245,166,35,.15){% else %}rgba(139,92,246,.15){% endif %};">
-          <i class="bi {% if log.action == 'CREATED' %}bi-plus-lg c-green{% elif log.action == 'STATUS_CHANGE' %}bi-arrow-repeat c-blue{% elif log.action == 'MAINTENANCE_SCHEDULED' %}bi-tools c-warn{% else %}bi-arrow-left-right c-purple{% endif %}"></i>
+        <div class="log-icon" style="background:rgba(0,201,122,.15);">
+          {% if log.action == 'CREATED' %}<i class="bi bi-plus-lg c-green"></i>{% elif log.action == 'STATUS_CHANGE' %}<i class="bi bi-arrow-repeat c-blue"></i>{% elif log.action == 'MAINTENANCE_SCHEDULED' %}<i class="bi bi-tools c-warn"></i>{% else %}<i class="bi bi-arrow-left-right c-purple"></i>{% endif %}
         </div>
         <div style="flex:1;">
-          <div style="font-size:.82rem;color:var(--text);font-weight:500;">
+          <div style="font-size:.84rem;color:var(--text);font-weight:500;">
             <a href="{% url 'asset_detail' log.asset.asset_id %}" style="color:var(--text);text-decoration:none;">{{ log.asset.name }}</a>
           </div>
-          <div style="font-size:.72rem;color:var(--muted);">{{ log.get_action_display }}{% if log.remarks %} · {{ log.remarks|truncatechars:45 }}{% endif %}</div>
+          <div style="font-size:.72rem;color:var(--text2);">{{ log.get_action_display }}{% if log.remarks %} · {{ log.remarks|truncatechars:45 }}{% endif %}</div>
         </div>
-        <div style="font-size:.7rem;color:var(--muted);white-space:nowrap;">{{ log.timestamp|date:"d M, H:i" }}</div>
+        <div style="font-size:.7rem;color:var(--text2);white-space:nowrap;">{{ log.timestamp|date:"d M, H:i" }}</div>
       </div>
       {% empty %}
-      <div style="text-align:center;padding:30px;color:var(--muted);">No recent activity.</div>
+      <div class="empty-state">
+        No updates yet. As soon as an asset is <a href="{% url 'asset_add' %}" class="text-link">added</a> or changed, you'll see it here.
+      </div>
       {% endfor %}
     </div>
   </div>
@@ -364,10 +398,15 @@
 {% block extra_js %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
+// ── Motion preferences ──
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+if (prefersReducedMotion.matches && window.Chart) Chart.defaults.animation.duration = 0;
+const chartAnim = (ms) => ({ duration: prefersReducedMotion.matches ? 0 : ms, easing: 'easeInOutQuart' });
+
 // ── Animated counters ──
 document.querySelectorAll('[data-counter]').forEach(el=>{
   const target=parseInt(el.dataset.counter)||0;
-  if(target===0){el.textContent='0';return;}
+  if(target===0 || prefersReducedMotion.matches){el.textContent=target;return;}
   let cur=0;const dur=1200,steps=60,inc=target/steps;
   const t=setInterval(()=>{
     cur+=inc;
@@ -376,18 +415,55 @@ document.querySelectorAll('[data-counter]').forEach(el=>{
   },dur/steps);
 });
 
+// ── Theme-aware chart colours (read from CSS variables so light & dark both read clearly) ──
+function cssColor(name, fallback){
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
+function withAlpha(color, alpha){
+  const hex = String(color).trim().replace('#','');
+  if(/^[0-9a-f]{6}$/i.test(hex)){
+    const r=parseInt(hex.slice(0,2),16), g=parseInt(hex.slice(2,4),16), b=parseInt(hex.slice(4,6),16);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+  if(/^[0-9a-f]{3}$/i.test(hex)){
+    const r=parseInt(hex[0]+hex[0],16), g=parseInt(hex[1]+hex[1],16), b=parseInt(hex[2]+hex[2],16);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+  return color;
+}
+function chartTheme(){
+  return {
+    text:   cssColor('--text','#e2e8f0'),
+    text2:  cssColor('--text2','#8fa8c8'),
+    bg2:    cssColor('--bg2','#0d1526'),
+    bg3:    cssColor('--bg3','#111f35'),
+    border: cssColor('--border','#1a2e4a'),
+    accent: cssColor('--accent','#2b7fff'),
+    success:cssColor('--success','#00c97a'),
+    warn:   cssColor('--warn','#f5a623'),
+    danger: cssColor('--danger','#ff4560'),
+    info:   cssColor('--info','#06b6d4'),
+  };
+}
+const T = chartTheme();
+const tooltipStyle = (t) => ({
+  backgroundColor: t.bg3, titleColor: t.text, bodyColor: t.text2,
+  borderColor: t.border, borderWidth: 1
+});
+
 // ── Pie Chart ──
 const sd = {{ status_chart|safe }};
-new Chart(document.getElementById('pieChart'),{
+const pieChart = new Chart(document.getElementById('pieChart'),{
   type:'doughnut',
   data:{labels:sd.labels,datasets:[{data:sd.data,backgroundColor:sd.colors,
-    borderColor:'#0d1526',borderWidth:3,hoverOffset:8}]},
+    borderColor:T.bg2,borderWidth:3,hoverOffset:8}]},
   options:{
     responsive:true,maintainAspectRatio:false,
-    animation:{duration:1000,easing:'easeInOutQuart'},
+    animation:chartAnim(1000),
     plugins:{
-      legend:{position:'right',labels:{color:'#8fa8c8',font:{size:11},boxWidth:12,padding:12}},
-      tooltip:{backgroundColor:'#111f35',titleColor:'#e2e8f0',bodyColor:'#8fa8c8',borderColor:'#1a2e4a',borderWidth:1}
+      legend:{position:'right',labels:{color:T.text2,font:{size:11},boxWidth:12,padding:12}},
+      tooltip:tooltipStyle(T)
     },
     cutout:'65%',
   }
@@ -395,123 +471,165 @@ new Chart(document.getElementById('pieChart'),{
 
 // ── Bar Chart ──
 const dd = {{ dept_chart|safe }};
-new Chart(document.getElementById('barChart'),{
+const barChart = new Chart(document.getElementById('barChart'),{
   type:'bar',
   data:{labels:dd.labels,datasets:[{
     label:'Assets',data:dd.data,
-    backgroundColor:'rgba(43,127,255,0.7)',borderColor:'#2b7fff',borderWidth:1,
+    backgroundColor:withAlpha(T.accent,0.7),borderColor:T.accent,borderWidth:1,
     borderRadius:6,borderSkipped:false,
   }]},
   options:{
     responsive:true,maintainAspectRatio:false,
-    animation:{duration:900,easing:'easeInOutQuart'},
+    animation:chartAnim(900),
     plugins:{
       legend:{display:false},
-      tooltip:{backgroundColor:'#111f35',titleColor:'#e2e8f0',bodyColor:'#8fa8c8',borderColor:'#1a2e4a',borderWidth:1}
+      tooltip:tooltipStyle(T)
     },
     scales:{
-      x:{ticks:{color:'#8fa8c8',font:{size:10},maxRotation:30},grid:{color:'rgba(255,255,255,0.04)'}},
-      y:{ticks:{color:'#8fa8c8',font:{size:10}},grid:{color:'rgba(255,255,255,0.06)'},beginAtZero:true}
+      x:{ticks:{color:T.text2,font:{size:10},maxRotation:30},grid:{color:withAlpha(T.border,0.45)}},
+      y:{ticks:{color:T.text2,font:{size:10}},grid:{color:withAlpha(T.border,0.45)},beginAtZero:true}
     }
   }
 });
 
-// ── Maintenance Accuracy Trend (line) ──
+// ── On-time servicing (line) ──
 const ad = {{ accuracy_chart|safe }};
-new Chart(document.getElementById('accuracyChart'),{
+const accuracyChart = new Chart(document.getElementById('accuracyChart'),{
   type:'line',
   data:{labels:ad.labels,datasets:[{
-    label:'On-time %',data:ad.data,borderColor:'#00c97a',
-    backgroundColor:'rgba(0,201,122,0.15)',fill:true,tension:.35,
-    pointBackgroundColor:'#00c97a',pointRadius:4,borderWidth:2,
+    label:'On-time %',data:ad.data,borderColor:T.success,
+    backgroundColor:withAlpha(T.success,0.15),fill:true,tension:.35,
+    pointBackgroundColor:T.success,pointRadius:4,borderWidth:2,
   }]},
   options:{
     responsive:true,maintainAspectRatio:false,
-    animation:{duration:900,easing:'easeInOutQuart'},
+    animation:chartAnim(900),
     plugins:{legend:{display:false},
-      tooltip:{backgroundColor:'#111f35',titleColor:'#e2e8f0',bodyColor:'#8fa8c8',borderColor:'#1a2e4a',borderWidth:1,callbacks:{label:c=>c.parsed.y+'% on-time'}}},
+      tooltip:Object.assign(tooltipStyle(T),{callbacks:{label:c=>c.parsed.y+'% on-time'}})},
     scales:{
-      x:{ticks:{color:'#8fa8c8',font:{size:10}},grid:{display:false}},
-      y:{min:0,max:100,ticks:{color:'#8fa8c8',font:{size:10},callback:v=>v+'%'},grid:{color:'rgba(255,255,255,0.06)'}}
+      x:{ticks:{color:T.text2,font:{size:10}},grid:{display:false}},
+      y:{min:0,max:100,ticks:{color:T.text2,font:{size:10},callback:v=>v+'%'},grid:{color:withAlpha(T.border,0.45)}}
     }
   }
 });
 
-// ── Asset Health Breakdown (doughnut) ──
+// ── Asset condition (doughnut) ──
 const hd = {{ health_chart|safe }};
-new Chart(document.getElementById('healthChart'),{
+const healthChart = new Chart(document.getElementById('healthChart'),{
   type:'doughnut',
-  data:{labels:hd.labels,datasets:[{data:hd.data,backgroundColor:hd.colors,borderColor:'#0d1526',borderWidth:3,hoverOffset:8}]},
+  data:{labels:hd.labels,datasets:[{data:hd.data,backgroundColor:hd.colors,borderColor:T.bg2,borderWidth:3,hoverOffset:8}]},
   options:{
     responsive:true,maintainAspectRatio:false,
-    animation:{duration:1000,easing:'easeInOutQuart'},
-    plugins:{legend:{position:'bottom',labels:{color:'#8fa8c8',font:{size:11},boxWidth:12,padding:10}},
-      tooltip:{backgroundColor:'#111f35',titleColor:'#e2e8f0',bodyColor:'#8fa8c8',borderColor:'#1a2e4a',borderWidth:1}},
+    animation:chartAnim(1000),
+    plugins:{legend:{position:'bottom',labels:{color:T.text2,font:{size:11},boxWidth:12,padding:10}},
+      tooltip:tooltipStyle(T)},
     cutout:'62%',
   }
 });
 
-// ── Failed-to-Maintain Trend (bar) ──
+// ── Missed maintenance (bar) ──
 const fd = {{ fail_chart|safe }};
-new Chart(document.getElementById('failChart'),{
+const failChart = new Chart(document.getElementById('failChart'),{
   type:'bar',
   data:{labels:fd.labels,datasets:[{
-    label:'Overdue assets',data:fd.data,
-    backgroundColor:'rgba(255,69,96,0.65)',borderColor:'#ff4560',borderWidth:1,
+    label:'Past-due assets',data:fd.data,
+    backgroundColor:withAlpha(T.danger,0.65),borderColor:T.danger,borderWidth:1,
     borderRadius:6,borderSkipped:false,
   }]},
   options:{
     responsive:true,maintainAspectRatio:false,
-    animation:{duration:900,easing:'easeInOutQuart'},
+    animation:chartAnim(900),
     plugins:{legend:{display:false},
-      tooltip:{backgroundColor:'#111f35',titleColor:'#e2e8f0',bodyColor:'#8fa8c8',borderColor:'#1a2e4a',borderWidth:1}},
+      tooltip:tooltipStyle(T)},
     scales:{
-      x:{ticks:{color:'#8fa8c8',font:{size:10}},grid:{display:false}},
-      y:{ticks:{color:'#8fa8c8',font:{size:10}},grid:{color:'rgba(255,255,255,0.06)'},beginAtZero:true}
+      x:{ticks:{color:T.text2,font:{size:10}},grid:{display:false}},
+      y:{ticks:{color:T.text2,font:{size:10}},grid:{color:withAlpha(T.border,0.45)},beginAtZero:true}
     }
   }
 });
 
-// ── Asset Lifecycle Timeline (horizontal bar: % of useful life elapsed) ──
+// ── Useful life elapsed (horizontal bar) ──
 const td = {{ timeline_chart|safe }};
-new Chart(document.getElementById('timelineChart'),{
+const timelineChart = new Chart(document.getElementById('timelineChart'),{
   type:'bar',
   data:{labels:td.labels,datasets:[{
     label:'% of useful life elapsed',data:td.data,
-    backgroundColor:td.data.map(v=>v>=90?'rgba(255,69,96,.7)':v>=70?'rgba(245,166,35,.7)':'rgba(0,201,122,.7)'),
+    backgroundColor:td.data.map(v=>withAlpha(v>=90?T.danger:v>=70?T.warn:T.success,0.7)),
     borderRadius:6,borderSkipped:false,
   }]},
   options:{
     indexAxis:'y',responsive:true,maintainAspectRatio:false,
-    animation:{duration:900,easing:'easeInOutQuart'},
+    animation:chartAnim(900),
     plugins:{legend:{display:false},
-      tooltip:{backgroundColor:'#111f35',titleColor:'#e2e8f0',bodyColor:'#8fa8c8',borderColor:'#1a2e4a',borderWidth:1,callbacks:{label:c=>c.parsed.x+'% of useful life used'}}},
+      tooltip:Object.assign(tooltipStyle(T),{callbacks:{label:c=>c.parsed.x+'% of useful life used'}})},
     scales:{
-      x:{min:0,max:100,ticks:{color:'#8fa8c8',font:{size:10},callback:v=>v+'%'},grid:{color:'rgba(255,255,255,0.06)'}},
-      y:{ticks:{color:'#8fa8c8',font:{size:10}},grid:{display:false}}
+      x:{min:0,max:100,ticks:{color:T.text2,font:{size:10},callback:v=>v+'%'},grid:{color:withAlpha(T.border,0.45)}},
+      y:{ticks:{color:T.text2,font:{size:10}},grid:{display:false}}
     }
   }
 });
 
-// ── This Month's Maintenance, Week-Wise (bar) ──
+// ── Servicing this month, week by week (bar) ──
 const wd = {{ week_chart|safe }};
-new Chart(document.getElementById('weekChart'),{
+const weekChart = new Chart(document.getElementById('weekChart'),{
   type:'bar',
   data:{labels:wd.labels,datasets:[{
     label:'Assets due',data:wd.data,
-    backgroundColor:'rgba(43,127,255,.65)',borderColor:'#2b7fff',borderWidth:1,
+    backgroundColor:withAlpha(T.accent,0.65),borderColor:T.accent,borderWidth:1,
     borderRadius:8,borderSkipped:false,
   }]},
   options:{
     responsive:true,maintainAspectRatio:false,
-    animation:{duration:900,easing:'easeInOutQuart'},
+    animation:chartAnim(900),
     plugins:{legend:{display:false},
-      tooltip:{backgroundColor:'#111f35',titleColor:'#e2e8f0',bodyColor:'#8fa8c8',borderColor:'#1a2e4a',borderWidth:1}},
+      tooltip:tooltipStyle(T)},
     scales:{
-      x:{ticks:{color:'#8fa8c8',font:{size:11}},grid:{display:false}},
-      y:{ticks:{color:'#8fa8c8',font:{size:10},stepSize:1},grid:{color:'rgba(255,255,255,0.06)'},beginAtZero:true}
+      x:{ticks:{color:T.text2,font:{size:11}},grid:{display:false}},
+      y:{ticks:{color:T.text2,font:{size:10},stepSize:1},grid:{color:withAlpha(T.border,0.45)},beginAtZero:true}
     }
   }
 });
+
+const dashboardCharts = [pieChart,barChart,accuracyChart,healthChart,failChart,timelineChart,weekChart];
+
+function applyChartTheme(){
+  const t = chartTheme();
+  const tip = tooltipStyle(t);
+  dashboardCharts.forEach(ch=>{
+    ch.options.animation.duration = prefersReducedMotion.matches ? 0 : (ch.config.type === 'doughnut' ? 1000 : 900);
+    ch.options.plugins.tooltip = Object.assign({}, ch.options.plugins.tooltip, tip);
+    if(ch.options.plugins.legend && ch.options.plugins.legend.labels) ch.options.plugins.legend.labels.color = t.text2;
+    if(ch.options.scales){
+      Object.values(ch.options.scales).forEach(scale=>{
+        if(scale.ticks) scale.ticks.color = t.text2;
+        if(scale.grid && scale.grid.display !== false) scale.grid.color = withAlpha(t.border,0.45);
+      });
+    }
+  });
+  pieChart.data.datasets[0].borderColor = t.bg2;
+  healthChart.data.datasets[0].borderColor = t.bg2;
+  barChart.data.datasets[0].backgroundColor = withAlpha(t.accent,0.7);
+  barChart.data.datasets[0].borderColor = t.accent;
+  accuracyChart.data.datasets[0].borderColor = t.success;
+  accuracyChart.data.datasets[0].backgroundColor = withAlpha(t.success,0.15);
+  accuracyChart.data.datasets[0].pointBackgroundColor = t.success;
+  failChart.data.datasets[0].backgroundColor = withAlpha(t.danger,0.65);
+  failChart.data.datasets[0].borderColor = t.danger;
+  timelineChart.data.datasets[0].backgroundColor = td.data.map(v=>withAlpha(v>=90?t.danger:v>=70?t.warn:t.success,0.7));
+  weekChart.data.datasets[0].backgroundColor = withAlpha(t.accent,0.65);
+  weekChart.data.datasets[0].borderColor = t.accent;
+  dashboardCharts.forEach(ch=>ch.update('none'));
+}
+
+// base.html dispatches this when the theme is toggled; the observer is a safety net.
+document.addEventListener('assettrack-theme-change', applyChartTheme);
+window.addEventListener('assettrack-theme-change', applyChartTheme);
+new MutationObserver(applyChartTheme).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+if (prefersReducedMotion.addEventListener){
+  prefersReducedMotion.addEventListener('change', e=>{
+    if(window.Chart) Chart.defaults.animation.duration = e.matches ? 0 : 900;
+    dashboardCharts.forEach(ch=>ch.options.animation.duration = e.matches ? 0 : (ch.config.type === 'doughnut' ? 1000 : 900));
+  });
+}
 </script>
 {% endblock %}

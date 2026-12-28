@@ -2,27 +2,30 @@
 {% block title %}Consumables · AssetTrack{% endblock %}
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-  <div><h4 style="font-weight:700;color:var(--text);margin-bottom:2px;"><i class="bi bi-boxes me-2 c-warn"></i>Consumables & Low-Stock Tracker</h4>
-    <div style="color:var(--text2);font-size:.82rem;">Spares, tools, and supplies tracked by quantity rather than as individual assets.</div></div>
-  <a href="{% url 'consumable_add' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>Add Item</a>
+  <div><h4 style="font-weight:700;color:var(--text);margin-bottom:2px;"><i class="bi bi-boxes me-2" style="color:var(--warn);" aria-hidden="true"></i>Consumables &amp; low stock</h4>
+    <div style="color:var(--text2);font-size:.82rem;">Spares, tools, and supplies tracked by quantity rather than one by one. Use + and − as items come and go.</div></div>
+  <a href="{% url 'consumable_add' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>Add item</a>
 </div>
 
 <div class="card-dark mb-4">
   <form method="get" class="row g-2 align-items-end">
-    <div class="col-md-6"><input type="text" name="q" class="form-control" placeholder="Search name or location..." value="{{ q }}"></div>
+    <div class="col-md-6">
+      <label for="consumable-q" class="visually-hidden">Search consumables</label>
+      <input id="consumable-q" type="text" name="q" class="form-control" placeholder="Search name or location..." value="{{ q }}" aria-label="Search consumables by name or location">
+    </div>
     <div class="col-md-3">
       <div class="form-check mt-2">
         <input class="form-check-input" type="checkbox" name="low" value="1" id="lowCheck" {% if low_only %}checked{% endif %}>
         <label class="form-check-label" for="lowCheck" style="color:var(--text2);font-size:.85rem;">Low stock only ({{ low_count }})</label>
       </div>
     </div>
-    <div class="col-md-3"><button type="submit" class="btn btn-outline-light w-100"><i class="bi bi-search me-1"></i>Filter</button></div>
+    <div class="col-md-3"><button type="submit" class="btn btn-outline-light w-100"><i class="bi bi-search me-1"></i>Apply filters</button></div>
   </form>
 </div>
 
 <div class="card-dark p-0 overflow-hidden">
   <table class="table-dark-custom w-100">
-    <thead><tr><th>Item</th><th>Department</th><th>Location</th><th>Qty on Hand</th><th>Reorder At</th><th>Status</th><th>Adjust</th></tr></thead>
+    <thead><tr><th scope="col">Item</th><th scope="col">Department</th><th scope="col">Location</th><th scope="col">Qty on hand</th><th scope="col">Reorder at</th><th scope="col">Status</th><th scope="col">Adjust</th></tr></thead>
     <tbody>
     {% for c in items %}
     <tr>
@@ -31,16 +34,23 @@
       <td style="font-size:.82rem;color:var(--text2);">{{ c.location|default:"—" }}</td>
       <td style="font-weight:600;">{{ c.quantity_on_hand }} {{ c.get_unit_display }}</td>
       <td style="color:var(--muted);">{{ c.reorder_threshold }} {{ c.get_unit_display }}</td>
-      <td>{% if c.is_low_stock %}<span class="status-pill" style="background:rgba(255,69,96,.15);color:var(--danger);">Low Stock</span>{% else %}<span class="status-pill badge-in-use">OK</span>{% endif %}</td>
+      <td>{% if c.is_low_stock %}<span class="status-pill" style="background:rgba(255,69,96,.15);color:var(--danger);">Low stock</span>{% else %}<span class="status-pill badge-in-use">In stock</span>{% endif %}</td>
       <td>
         <div class="d-flex gap-1">
-          <form method="post" action="{% url 'consumable_adjust' c.pk %}"><input type="hidden" name="delta" value="-1">{% csrf_token %}<button class="btn btn-sm" style="background:rgba(255,69,96,.1);color:var(--danger);border:none;">−</button></form>
-          <form method="post" action="{% url 'consumable_adjust' c.pk %}"><input type="hidden" name="delta" value="1">{% csrf_token %}<button class="btn btn-sm" style="background:rgba(0,201,122,.1);color:var(--success);border:none;">+</button></form>
+          <form method="post" action="{% url 'consumable_adjust' c.pk %}"><input type="hidden" name="delta" value="-1">{% csrf_token %}<button type="submit" class="btn btn-sm" style="background:rgba(255,69,96,.1);color:var(--danger);border:none;" aria-label="Use one {{ c.name }}" title="Use one"><i class="bi bi-dash" aria-hidden="true"></i></button></form>
+          <form method="post" action="{% url 'consumable_adjust' c.pk %}"><input type="hidden" name="delta" value="1">{% csrf_token %}<button type="submit" class="btn btn-sm" style="background:rgba(0,201,122,.1);color:var(--success);border:none;" aria-label="Add one {{ c.name }}" title="Add one"><i class="bi bi-plus" aria-hidden="true"></i></button></form>
         </div>
       </td>
     </tr>
     {% empty %}
-    <tr><td colspan="7" style="text-align:center;padding:40px;color:var(--muted);">No consumable items tracked yet. <a href="{% url 'consumable_add' %}" style="color:var(--accent);">Add one</a>.</td></tr>
+    <tr><td colspan="7" style="text-align:center;padding:40px;color:var(--muted);">
+      <i class="bi bi-boxes" style="font-size:1.8rem;display:block;margin-bottom:8px;" aria-hidden="true"></i>
+      {% if q or low_only %}
+        No items match those filters. <a href="{% url 'consumables_list' %}" style="color:var(--accent);">Show all items</a>.
+      {% else %}
+        No consumables tracked yet. Add spares or supplies so you can keep an eye on what needs reordering — <a href="{% url 'consumable_add' %}" style="color:var(--accent);">add an item</a>.
+      {% endif %}
+    </td></tr>
     {% endfor %}
     </tbody>
   </table>
