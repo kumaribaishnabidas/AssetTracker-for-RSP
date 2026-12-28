@@ -112,6 +112,13 @@ function buildAssetQuery(params: AssetQueryParams = {}): string {
 export const api = {
   register: (payload: { email: string; first_name: string; last_name: string; password: string; password_confirm: string }) =>
     request<{ detail: string; employee_id: string }>("/auth/register/", { method: "POST", body: JSON.stringify(payload) }),
+  passkeyRegistrationOptions: () => request<Record<string, unknown> & { challenge_token: string }>("/auth/passkey/register/options/"),
+  verifyPasskeyRegistration: (challenge_token: string, credential: Record<string, unknown>) =>
+    request<{ ok: boolean }>("/auth/passkey/register/verify/", { method: "POST", body: JSON.stringify({ challenge_token, credential }) }),
+  passkeyLoginOptions: (employee_id: string) =>
+    request<Record<string, unknown> & { challenge_token: string }>(`/auth/passkey/login/options/?employee_id=${encodeURIComponent(employee_id)}`),
+  verifyPasskeyLogin: (challenge_token: string, credential: Record<string, unknown>) =>
+    request<{ otp_required: true; challenge: string; detail: string }>("/auth/passkey/login/verify/", { method: "POST", body: JSON.stringify({ challenge_token, credential }) }),
   profile: () => request<CurrentProfile>("/profile/me/"),
   updateProfile: (payload: Partial<Pick<CurrentProfile, "phone" | "department" | "first_name" | "last_name">>) =>
     request<CurrentProfile>("/profile/me/", { method: "PATCH", body: JSON.stringify(payload) }),
