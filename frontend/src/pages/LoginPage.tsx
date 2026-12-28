@@ -125,6 +125,7 @@ export default function LoginPage() {
           )}
         </form>
 
+        <p className="mt-5 text-center text-sm text-slate-500">New to Asset Tracker? <a className="font-medium text-blue-600 hover:underline" href="/app/register">Create an account</a></p>
         <p className="mt-6 text-center text-xs text-slate-500">
           The Django web interface is available at{" "}
           <a className="font-medium text-blue-600 hover:underline" href="/login/">
