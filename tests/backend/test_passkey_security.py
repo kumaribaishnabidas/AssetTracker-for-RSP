@@ -17,9 +17,9 @@ def test_registration_options_uses_cryptographic_challenge_and_configured_rp(cli
     settings.WEBAUTHN_RP_ID = "assets.example.test"
     client.force_login(staff_user)
     options = SimpleNamespace()
-    with patch("assets.views.secrets.token_bytes", return_value=b"r" * 32) as token, patch(
-        "assets.views.generate_registration_options", return_value=options
-    ) as generate, patch("assets.views.options_to_json", return_value='{"challenge":"test"}'):
+    with patch("assets.views.auth.secrets.token_bytes", return_value=b"r" * 32) as token, patch(
+        "assets.views.auth.generate_registration_options", return_value=options
+    ) as generate, patch("assets.views.auth.options_to_json", return_value='{"challenge":"test"}'):
         response = client.get(reverse("passkey_register_options"))
 
     assert response.status_code == 200
@@ -42,7 +42,7 @@ def test_registration_verification_delegates_origin_and_rp_checks(client, staff_
         credential_public_key=b"public-key-bytes",
         sign_count=4,
     )
-    with patch("assets.views.verify_registration_response", return_value=verified) as verify:
+    with patch("assets.views.auth.verify_registration_response", return_value=verified) as verify:
         response = client.post(
             reverse("passkey_register_verify"),
             data='{"id":"credential","rawId":"Y3JlZGVudGlhbA","type":"public-key","response":{}}',
@@ -65,10 +65,10 @@ def test_authentication_options_are_bound_to_the_requested_employee(client, staf
     profile.webauthn_credential_id = b64url(b"stored-credential")
     profile.webauthn_public_key = b64url(b"stored-public-key")
     profile.save()
-    with patch("assets.views.secrets.token_bytes", return_value=b"a" * 32), patch(
-        "assets.views.generate_authentication_options"
+    with patch("assets.views.auth.secrets.token_bytes", return_value=b"a" * 32), patch(
+        "assets.views.auth.generate_authentication_options"
     ) as generate, patch(
-        "assets.views.options_to_json",
+        "assets.views.auth.options_to_json",
         return_value='{"challenge":"auth-challenge","rpId":"example.test","allowCredentials":[]}',
     ):
         response = client.get(
@@ -100,7 +100,7 @@ def test_authentication_verification_uses_expected_origin_rp_and_updates_counter
     session["passkey_login_employee_id"] = profile.employee_id
     session.save()
     verified = SimpleNamespace(credential_id=b"credential-id", new_sign_count=3)
-    with patch("assets.views.verify_authentication_response", return_value=verified) as verify:
+    with patch("assets.views.auth.verify_authentication_response", return_value=verified) as verify:
         response = client.post(
             reverse("passkey_login_verify"),
             data='{"id":"credential","rawId":"Y3JlZGVudGlhbC1pZA","type":"public-key","response":{}}',
@@ -128,7 +128,7 @@ def test_invalid_origin_or_rp_response_is_rejected(client, staff_user):
     session["passkey_login_employee_id"] = profile.employee_id
     session.save()
     with patch(
-        "assets.views.verify_authentication_response",
+        "assets.views.auth.verify_authentication_response",
         side_effect=ValueError("Unexpected origin or RP ID hash"),
     ):
         response = client.post(
