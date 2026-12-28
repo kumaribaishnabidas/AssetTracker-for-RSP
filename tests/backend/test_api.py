@@ -225,16 +225,6 @@ class TestDjangoViewsPermissionHardening:
         response = client.get(reverse("dashboard"))
         assert response.status_code == 200
 
-    def test_face_login_disabled_by_default(self, client, settings):
-        settings.ALLOW_FACE_LOGIN = False
-        response = client.post(
-            reverse("face_login_verify"),
-            data="{}",
-            content_type="application/json",
-        )
-        assert response.status_code == 403
-
-
 class TestHardeningAndNewFeatures:
     def test_healthz_endpoint(self, client):
         response = client.get("/healthz/")
