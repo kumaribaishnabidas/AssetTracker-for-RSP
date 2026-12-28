@@ -1,210 +1,165 @@
 # Asset Tracker for RSP
 
-**Live app:** [https://assettracker-rsp.onrender.com/app/](https://assettracker-rsp.onrender.com/app/) ·
-**Django UI:** [https://assettracker-rsp.onrender.com/](https://assettracker-rsp.onrender.com/) ·
-**API docs:** [https://assettracker-rsp.onrender.com/api/docs/](https://assettracker-rsp.onrender.com/api/docs/)
+Asset Tracker for RSP is an internal asset-management application for teams that need a reliable record of organisational equipment, its location, department, current status, and maintenance history.
 
-A practical, human-friendly asset register for the RSP team. It keeps one trustworthy record of
-every item the organisation owns — who has it, where it is, when it was bought, and when it next
-needs care.
+It is intended for RSP administrators, department coordinators, staff members, and employees who need to look up assigned equipment. The application replaces scattered asset records with a shared register and an auditable workflow for changes, transfers, and stock adjustments.
 
-Built with Django, with QR-code labels, maintenance reminders, department transfers, bulk import,
-consumable stock tracking, and plain-language reports.
+## What the application supports
 
----
+- **Asset register:** create, view, search, filter, and track assets by identifier, category, status, department, location, warranty, and maintenance date.
+- **Asset history:** record asset changes and show activity logs.
+- **QR labels and scanning:** generate QR labels, scan an asset, or use manual lookup.
+- **Bulk operations:** import asset data and apply status changes to selected assets.
+- **Maintenance:** identify overdue work and upcoming maintenance.
+- **Department transfers:** submit transfer requests and allow authorised users to resolve them.
+- **Consumables:** track stock quantities, reorder thresholds, and adjustments.
+- **Recycle bin:** soft-delete assets and restore them without removing their records.
+- **Notifications:** view personal and broadcast notifications and mark them as read.
+- **Reports:** department summaries, budget reporting, utilisation reporting, activity history, and CSV, Excel, or PDF exports.
+- **Authentication and roles:** employee ID/password sign-in, email OTP, passkeys, and role-based permissions.
 
-## What you can do
+New self-service registrations receive the **VIEWER** role. Staff and administrators have additional write permissions; destructive asset actions and selected approval actions are restricted to administrators.
 
-| Area | What it helps with |
-| --- | --- |
-| **Asset register** | Add, edit, search and filter assets; see purchase details, depreciation, warranty and useful-life progress; soft-delete with a restoreable recycle bin. |
-| **QR labels & scanning** | Every asset gets a QR label you can print. Scan it from a phone or use the camera/manual entry on the Scan page to open the item's full history. Optional barcode labels as an alternative. |
-| **Maintenance** | Track service dates, notes and overdue items; see a 30-day plan, on-time servicing trends, and asset condition on the dashboard. |
-| **Department transfers** | Request a move between departments and let the receiving coordinator approve or decline it, so custody is always clear. |
-| **Consumables** | Keep an eye on shared supplies with low-stock alerts on the dashboard. |
-| **Reports & exports** | Department summary, budget / cost-centre view, utilisation overview, activity log, and CSV / Excel / PDF exports. |
-| **Accounts & sign-in** | Employee ID + email + password login, optional 6-digit email code, self-service registration, profiles, and convenience passkey / face sign-in options. |
-| **Everyday comforts** | Light and dark themes, English / Hindi / Odia navigation labels, IST clock, notification centre, keyboard shortcuts (`/` to search, `?` for help), and a mobile-friendly layout. |
+## User interfaces
 
----
+The repository currently contains two user interfaces. They share the Django application and data layer, but they do not yet have feature parity.
 
-## Getting started
+| Interface | Entry point | Current role |
+| --- | --- | --- |
+| Django templates | `/` | Broader workflow coverage, including registration, profile, scanning, labels, maintenance, and reports |
+| React single-page app | `/app/` | Modern interactive interface for the dashboard, assets, transfers, consumables, notifications, and API-based sign-in |
 
-You'll need Python 3.11+ (3.14 works too).
+The React app is the recommended direction for the primary user experience. The Django templates should remain available until the missing React workflows have been migrated and verified.
 
-```bash
-python -m venv venv
-# Windows:
-venv\Scripts\activate
-# macOS / Linux:
-source venv/bin/activate
+## Architecture
 
-pip install -r requirements.txt
+The Django application owns authentication, permissions, business rules, persistence, and the REST API. The React application calls the versioned API. The server-rendered Django pages remain a second presentation layer.
 
-python manage.py migrate
-python manage.py createsuperuser
-python manage.py runserver
+```mermaid
+flowchart TD
+    Employee[Employee or coordinator] --> React[React SPA /app]
+    Employee --> DjangoUI[Django templates /]
+    React --> API[Django REST Framework API]
+    DjangoUI --> Views[Django views]
+    API --> Services[Application logic and permissions]
+    Views --> Services
+    Services --> DB[(PostgreSQL or configured database)]
+    Services --> Jobs[Celery tasks]
+    Jobs --> Broker[(Redis when enabled)]
 ```
 
-Open **http://127.0.0.1:8000/**. New team members can create an account at `/register/` and
-then sign in at `/login/`. The first visit to the dashboard seeds a small set of sample assets so
-the charts have something to show; you can switch that off with `ASSETTRACK_DAILY_SEED_COUNT=0`.
+## Technology
 
----
+- **Backend:** Python, Django, Django REST Framework
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS
+- **Authentication:** Django sessions, DRF token authentication with email OTP verification, and WebAuthn passkeys
+- **Database:** PostgreSQL for hosted deployment; the configured Django database can be used for local development
+- **Background processing:** Celery, with Redis where asynchronous workers are enabled
+- **Deployment:** Docker; Render Blueprint configuration is included in `render.yaml`
+
+## Run locally
+
+You need Python 3.11 or newer and Node.js/npm.
+
+1. Create and activate a Python virtual environment.
+2. Install backend dependencies and apply migrations:
+
+   ```bash
+   python -m venv .venv
+   # Windows: .venv\\Scripts\\activate
+   # macOS/Linux:
+   source .venv/bin/activate
+
+   pip install -r requirements.txt
+   python manage.py migrate
+   python manage.py createsuperuser
+   python manage.py runserver
+   ```
+
+3. In a second terminal, build or run the React application:
+
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+The Django application is available at `http://127.0.0.1:8000/`. The React development server is available at the Vite URL printed by npm and proxies API requests to Django according to `vite.config.ts`.
+
+### Optional demo data
+
+Dashboard requests do not create demo assets. If a development database needs sample records, seed them explicitly:
+
+```bash
+python manage.py seed_assets --count 50
+```
+
+This command adds demo records; it does not run automatically when a user opens the dashboard.
+
+## Authentication and access
+
+- New registrations are assigned the **VIEWER** role.
+- **VIEWER** accounts can read permitted data but cannot create or modify assets.
+- **STAFF** and **ADMIN** accounts can perform permitted write operations.
+- **ADMIN** privileges are required for destructive asset actions and selected transfer-resolution operations.
+- The React/API sign-in flow validates the password first, then requires email OTP verification before issuing an API token.
+- Basic authentication is disabled for the API.
+- The Django browser login can use email OTP when `ASSETTRACK_ENABLE_2FA_OTP` is enabled.
+- Passkey registration and authentication use the WebAuthn library and configured RP ID and origin.
+- Face sign-in and face enrolment have been removed. Existing legacy descriptor values are not used for authentication and have not been automatically deleted.
+
+For production passkeys, configure the correct `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN` for the deployed hostname. Configure SMTP before relying on email OTP delivery.
+
+## REST API
+
+The versioned API is mounted at `/api/v1/`. Interactive API documentation is available at `/api/docs/` when the application is running.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/v1/auth/token/` | Validate password and begin the email OTP step |
+| `POST /api/v1/auth/token/verify/` | Verify email OTP and issue the API token |
+| `/api/v1/assets/` | Asset register, filters, exports, bulk status updates, and recycle-bin actions |
+| `/api/v1/asset-logs/` | Asset activity history |
+| `/api/v1/departments/` | Department data |
+| `/api/v1/employees/` | Employee profile data, subject to permissions |
+| `/api/v1/transfer-requests/` | Transfer request workflow |
+| `/api/v1/consumables/` | Consumables and stock adjustments |
+| `/api/v1/notifications/` | User-visible notifications and read actions |
+| `GET /api/v1/dashboard/stats/` | Dashboard statistics |
+| `GET /api/v1/realtime/events/` | One JSON dashboard snapshot per request |
+
+The React dashboard refreshes its snapshot on a 30-second polling interval. The realtime endpoint returns a normal JSON response; it does not keep a streaming connection open.
 
 ## Configuration
 
-All settings are read from environment variables, so the same code works on a laptop, an office
-LAN server, or a hosted deployment without editing Python files.
+Copy `.env.example` to `.env` for local configuration and set deployment values in the hosting provider's environment settings.
 
-Copy `.env.example` to `.env` and set the values that apply to you:
+Review these settings before a shared or public deployment:
 
-```bash
-cp .env.example .env
-```
+- `DJANGO_SECRET_KEY`: use a unique secret; never commit it.
+- `DJANGO_DEBUG`: set to `False` in production.
+- `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS`: set the deployed hostnames.
+- `DATABASE_URL` / database settings: point to the intended persistent database.
+- `DJANGO_EMAIL_*` and `DJANGO_DEFAULT_FROM_EMAIL`: configure real email delivery for OTP and password-reset flows.
+- `ASSETTRACK_SITE_BASE_URL`: set the public base URL used when generating QR links.
+- `WEBAUTHN_RP_ID` and `WEBAUTHN_ORIGIN`: set values matching the public passkey domain.
 
-The ones worth reviewing before sharing AssetTrack with the team:
+Never commit `.env`, database credentials, SMTP passwords, or production secret keys.
 
-| Setting | Why it matters |
-| --- | --- |
-| `DJANGO_SECRET_KEY` | Generate a fresh random key for any non-local deployment. |
-| `DJANGO_DEBUG` | Set to `False` outside local development. |
-| `DJANGO_ALLOWED_HOSTS` | Add the hostname or LAN IP people will actually open. |
-| `ASSETTRACK_SITE_BASE_URL` | Encoded into printed QR codes — set this to the real hostname/IP so scanned labels resolve on any device, not just `localhost`. |
-| `DJANGO_EMAIL_BACKEND` | The default `console` backend prints password-reset links and login codes to the terminal. Configure SMTP for real delivery. |
-| `ASSETTRACK_HIDE_DEMO_OTP` | Set to `True` once real email works, to stop the code appearing on screen. |
-| `DJANGO_SECURE_SSL_REDIRECT`, `*_COOKIE_SECURE` | Turn on when serving over HTTPS. |
+## Screenshots
 
-`python-dotenv` loads `.env` automatically when installed. Your host can also supply these as
-plain environment variables. **Never commit `.env`.**
+Add current screenshots to `docs/screenshots/` when the deployment is ready:
 
----
+- Dashboard overview — `docs/screenshots/dashboard.png`
+- Asset register and filters — `docs/screenshots/assets.png`
+- Asset detail and activity history — `docs/screenshots/asset-detail.png`
+- Transfers and consumables — `docs/screenshots/workflows.png`
 
-## A note on sign-in extras
+These are placeholders; no screenshot files are included yet.
 
-Employee ID + password (with optional email OTP) is the primary sign-in method and always works
-as a fallback. Two convenience options sit alongside it:
+## Tests and quality checks
 
-- **Passkeys** use real ES256 / P-256 cryptographic verification (`assets/webauthn_utils.py`) built
-  on `cryptography` alone. Scope is deliberately focused: ES256 only, no attestation trust-chain
-  validation, best-effort signature-counter checks. Fine for an internal convenience login; use a
-  vetted WebAuthn library if you need to support untrusted external devices.
-- **Face sign-in** uses `face-api.js` in the browser and sends only a numeric 128-value descriptor —
-  never the photo. Matching uses a simple distance threshold, so treat it as a convenience feature
-  rather than hardened biometric access control.
-
-Both are optional and can be ignored entirely if your team prefers passwords and email codes.
-
----
-
-## Project layout
-
-```text
-asset_management/   Django settings, root URLs, Celery app
-assets/
-  models.py         Data models (assets, departments, transfers, consumables, logs, OTPs)
-  views.py          Server-rendered pages, auth, OTP, passkeys
-  api_views.py      DRF ViewSets, token auth, dashboard stats, SSE realtime endpoint
-  api_urls.py       Versioned REST routes mounted at /api/v1/
-  serializers.py    DRF serializers and validation
-  forms.py          Form definitions and validation
-  utils.py          Charts, exports, QR/PDF generation, bulk import, OTP helpers
-  tasks.py          Celery tasks (notifications, maintenance/warranty checks, digest email)
-  webauthn_utils.py ES256 passkey verification
-  templates/        Dashboard, app pages, and authentication screens
-frontend/           React 19 + TypeScript + Vite + Tailwind single-page app
-tests/              Pytest suite (auth, OTP, REST API, workflows, realtime)
-Dockerfile          Multi-stage build (React build + Django/Gunicorn)
-docker-compose.yml  Web + PostgreSQL + Redis + Celery worker + Celery beat
-render.yaml         One-click Render blueprint (web service + PostgreSQL)
-```
-
----
-
-## REST API (`/api/v1/`)
-
-Authentication supports DRF tokens (`POST /api/v1/auth/token/` with `username`/`password`) as well
-as session and basic auth. Role rules: `VIEWER` reads; `STAFF` creates/updates; `ADMIN` also
-deletes and resolves transfers (asset deletion is a soft delete to the recycle bin).
-
-| Endpoint | Methods | Notes |
-| --- | --- | --- |
-| `/api/v1/auth/token/` | POST | Exchange credentials for a token |
-| `/api/v1/assets/` | GET, POST | Search `?search=`, filter `?status=`, `?category=`, `?department=` |
-| `/api/v1/assets/{asset_id}/` | GET, PATCH, PUT, DELETE | Updates write audit logs atomically |
-| `/api/v1/asset-logs/` | GET | Audit trail, filter `?asset=` |
-| `/api/v1/departments/` | GET, POST, PUT, PATCH, DELETE | ADMIN write |
-| `/api/v1/employees/` | GET | Staff/Admin see all; others see themselves |
-| `/api/v1/transfer-requests/` | GET, POST | Create captures `from_department` and `requested_by` |
-| `/api/v1/transfer-requests/{id}/approve/` | POST | ADMIN only; atomic department move + log + notification |
-| `/api/v1/transfer-requests/{id}/reject/` | POST | ADMIN only; accepts `rejection_reason` |
-| `/api/v1/consumables/` | GET, POST, PATCH, DELETE | `?low_stock=1` filters low stock |
-| `/api/v1/consumables/{id}/adjust/` | POST | `{ "delta": -2 }`, quantity can never go negative |
-| `/api/v1/notifications/` | GET | Broadcast + addressed to current user |
-| `/api/v1/notifications/{id}/read/` | POST | Mark as read |
-| `/api/v1/dashboard/stats/` | GET | Counts, value, overdue, warranty, low stock |
-| `/api/v1/realtime/events/` | GET | Server-Sent Events stream; `?once=1` returns one JSON snapshot |
-
-Interactive docs: **`/api/docs/`** (OpenAPI schema at `/api/schema/`).
-
-### Realtime
-
-`/api/v1/realtime/events/` streams `text/event-stream` `snapshot` events with live counts, recent
-activity and unread notifications (heartbeat every 5s, reconnects after ~5 min). The React dashboard
-consumes it with `fetch()` streaming so the `Token` header is sent, and falls back to 30-second
-polling of `?once=1`.
-
-### React frontend (`/app/`)
-
-The React app lives in `frontend/` and is served by Django at **`/app/`** after `npm run build`
-(assets under `/static/`). For local development:
-
-```bash
-cd frontend
-npm install
-npm run dev        # http://localhost:5173, proxies /api and /media to :8000
-```
-
----
-
-## Email & login OTP
-
-Login uses optional email 2FA (`ASSETTRACK_ENABLE_2FA_OTP=True`). With the default console backend
-the 6-digit code is printed in the server terminal and (when `ASSETTRACK_HIDE_DEMO_OTP=False`)
-shown on screen. For real inbox delivery set in `.env`:
-
-```env
-DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
-DJANGO_EMAIL_HOST=smtp.gmail.com
-DJANGO_EMAIL_PORT=587
-DJANGO_EMAIL_HOST_USER=your-email@gmail.com
-DJANGO_EMAIL_HOST_PASSWORD=your-16-char-gmail-app-password
-DJANGO_EMAIL_USE_TLS=True
-DJANGO_DEFAULT_FROM_EMAIL=AssetTrack <your-email@gmail.com>
-ASSETTRACK_HIDE_DEMO_OTP=True
-```
-
-Codes are hashed, expire after 5 minutes, allow 5 attempts, and requests are rate-limited to 3 per
-hour per user. Login attempts are throttled (10 failures per 15 minutes per IP + employee ID).
-Face sign-in is disabled when `DEBUG=False` unless `ASSETTRACK_ALLOW_FACE_LOGIN=True`.
-
----
-
-## Background jobs (Celery + Redis)
-
-`assets/tasks.py` defines `generate_notifications_task`, `check_maintenance_task`,
-`check_warranty_task`, `send_notification_email`, `send_maintenance_digest_task`, scheduled by
-Celery Beat (`CELERY_BEAT_SCHEDULE`). Set `CELERY_TASK_ALWAYS_EAGER=True` to run tasks without a
-Redis server (used on single-service hosting). With Redis:
-
-```bash
-celery -A asset_management worker -l info
-celery -A asset_management beat -l info
-```
-
----
-
-## Checks and tests
+Run the backend checks from the repository root:
 
 ```bash
 python manage.py check
@@ -212,33 +167,50 @@ python -m pytest
 ruff check assets asset_management tests
 ```
 
-Frontend type-check + production build:
+Run the React production build:
 
 ```bash
 cd frontend
 npm run build
 ```
 
-CI runs Ruff, Django checks, Pytest and the frontend build on every push (`.github/workflows/ci.yml`).
+The GitHub Actions workflow runs backend lint/checks/tests and the frontend build for pull-request and branch updates.
 
----
+## Deployment
 
-## Docker & deployment
+A Dockerfile and Render Blueprint are included. Review `render.yaml` and the environment variables before creating or updating a hosted service. Confirm the database is persistent, SMTP is configured, the public host is correct for CSRF and WebAuthn, and production secrets are stored in the host rather than in Git.
 
-```bash
-docker compose up --build
+Do not treat a successful build as proof that a production deployment is healthy. After deployment, verify sign-in/OTP delivery, asset creation and updates, permissions, database persistence, QR links, and background tasks against the live service.
+
+## Current limitations
+
+- The React SPA does not yet cover every workflow available in the Django templates. In particular, registration/profile management, bulk import, QR scanning and label printing, dedicated maintenance pages, and several report pages remain in the Django interface.
+- The React asset interface currently offers create, filters, bulk status updates, CSV export, details/history, and recycle-bin actions; full asset editing and all template workflows are not yet at parity.
+- Email OTP depends on a correctly configured mail provider. Console email is suitable only for local development.
+- Passkeys require the deployed origin and RP ID to be configured correctly.
+- The project includes deployment configuration, but each deployment still requires environment configuration and post-deploy verification.
+
+## Project structure
+
+```text
+asset_management/       Django settings, root URLs, and Celery configuration
+assets/
+  views/                Django views split by responsibility
+    auth.py
+    assets.py
+    transfers.py
+    consumables.py
+    reports.py
+  api_views.py          REST API views
+  models.py             Data models
+  serializers.py        API serialization and validation
+  forms.py              Django forms
+  utils.py              QR, exports, reporting, import, and OTP helpers
+  templates/            Server-rendered pages
+frontend/
+  src/pages/            React route pages
+tests/                  Backend regression and workflow tests
+Dockerfile              Multi-stage application image
+docker-compose.yml      Local multi-service setup
+render.yaml             Render deployment blueprint
 ```
-
-Starts PostgreSQL, Redis, the Gunicorn web service (with React built into the image), a Celery
-worker and Celery Beat. Open `http://localhost:8000/` (Django UI) and `http://localhost:8000/app/`
-(React SPA).
-
-To publish on Render: create a new Blueprint from this repository (`render.yaml` provisions a free
-PostgreSQL database and a Docker web service) and fill in the SMTP values in the service's
-environment settings. `DATABASE_URL` and `RENDER_EXTERNAL_HOSTNAME` are detected automatically.
-
-## Getting help
-
-Inside the app, click the **?** button in the top bar (or press `?`) for a quick guide to adding
-assets, scanning labels and requesting transfers. For account or access issues, ask your
-department coordinator.
