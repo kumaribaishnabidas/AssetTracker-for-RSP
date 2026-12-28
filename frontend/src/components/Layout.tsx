@@ -12,6 +12,8 @@ const links = [
   { to: "/maintenance", label: "Maintenance" },
   { to: "/reports", label: "Reports" },
   { to: "/activity", label: "Activity" },
+  { to: "/scan", label: "Scan" },
+  { to: "/assets/import", label: "Bulk import" },
 ];
 
 export default function Layout() {
