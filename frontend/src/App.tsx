@@ -10,6 +10,9 @@ import TransfersPage from "./pages/TransfersPage";
 import MaintenancePage from "./pages/MaintenancePage";
 import ReportsPage from "./pages/ReportsPage";
 import ActivityPage from "./pages/ActivityPage";
+import BulkImportPage from "./pages/BulkImportPage";
+import ScanPage from "./pages/ScanPage";
+import LabelsPage from "./pages/LabelsPage";
 import { useAuth } from "./auth";
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -37,6 +40,9 @@ export default function App() {
         <Route path="/maintenance" element={<MaintenancePage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/activity" element={<ActivityPage />} />
+        <Route path="/assets/import" element={<BulkImportPage />} />
+        <Route path="/scan" element={<ScanPage />} />
+        <Route path="/labels" element={<LabelsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
