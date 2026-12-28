@@ -209,19 +209,6 @@ def register_view(request):
     return render(request, "registration/register.html", {"form": form})
 
 
-def employee_suggest(request):
-    """Lightweight typeahead used on the login screen: as the user types an Employee ID,
-    suggest matching IDs/names so returning employees can autocomplete instead of retyping."""
-    q = request.GET.get("q", "").strip()
-    results = []
-    if len(q) >= 1:
-        profiles = EmployeeProfile.objects.filter(
-            employee_id__icontains=q
-        ).select_related("user")[:8]
-        results = [{"employee_id": p.employee_id,
-                    "name": p.user.get_full_name() or p.user.username} for p in profiles]
-    return JsonResponse({"results": results})
-
 
 # ──────────────────── Passkey sign-in (WebAuthn / ES256) ────────────────────
 # Verification lives in assets/webauthn_utils.py; see its docstring for scope limits.
