@@ -2,14 +2,12 @@
 import csv
 from decimal import Decimal, InvalidOperation
 import json
-import time
 
-from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import signing
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
-from django.http import HttpResponse, StreamingHttpResponse
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.authtoken.models import Token
@@ -652,39 +650,14 @@ def _realtime_snapshot(user):
 
 
 class RealtimeEventsView(APIView):
-    """Server-Sent Events stream with live dashboard counts and activity.
+    """Return one dashboard snapshot per request; clients poll at a bounded interval.
 
-    Use `?once=1` for a single JSON snapshot (recommended on small WSGI hosts).
-    Streaming connections are bounded by `ASSETTRACK_SSE_MAX_EVENTS` so Gunicorn
-    threads are never pinned indefinitely.
+    A non-streaming response avoids holding a Gunicorn worker for the lifetime of
+    a dashboard connection. The optional once query parameter remains compatible
+    with existing React clients.
     """
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if request.query_params.get("once") in {"1", "true", "yes"}:
-            return Response(_realtime_snapshot(request.user))
-
-        max_events = max(1, int(getattr(settings, "SSE_MAX_EVENTS", 6)))
-        interval = max(1.0, float(getattr(settings, "SSE_POLL_INTERVAL", 5)))
-
-        def event_stream():
-            yield "retry: 15000\n\n"
-            last_payload = None
-            for idx in range(max_events):
-                try:
-                    payload = json.dumps(_realtime_snapshot(request.user), default=str)
-                except Exception:
-                    payload = json.dumps({"type": "error"})
-                if payload != last_payload:
-                    last_payload = payload
-                    yield f"event: snapshot\ndata: {payload}\n\n"
-                else:
-                    yield ": heartbeat\n\n"
-                if idx < max_events - 1:
-                    time.sleep(interval)
-
-        response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
-        response["Cache-Control"] = "no-cache"
-        response["X-Accel-Buffering"] = "no"
-        return response
+        return Response(_realtime_snapshot(request.user))
