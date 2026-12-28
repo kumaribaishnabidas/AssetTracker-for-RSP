@@ -1,3 +1,4 @@
+from django.shortcuts import redirect
 from django.urls import path
 
 from . import views
@@ -5,7 +6,8 @@ from . import views
 urlpatterns = [
     path("app/",                          views.frontend_app,            name="frontend_app"),
     path("app/<path:anything>",           views.frontend_app),
-    path("",                              views.dashboard,               name="dashboard"),
+    path("",                              lambda request: redirect("frontend_app"), name="dashboard"),
+    path("legacy-dashboard/",             views.dashboard,               name="legacy_dashboard"),
     path("assets/",                       views.asset_list,              name="asset_list"),
     path("assets/add/",                   views.asset_add,               name="asset_add"),
     path("assets/bulk-import/",           views.bulk_import,             name="bulk_import"),
