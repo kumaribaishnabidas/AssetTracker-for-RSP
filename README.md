@@ -6,17 +6,17 @@ It is intended for RSP administrators, department coordinators, staff members, a
 
 ## What the application supports
 
-- **Asset register:** create, view, search, filter, and track assets by identifier, category, status, department, location, warranty, and maintenance date.
+- **Asset register:** create, edit, view, search, filter, and track assets by identifier, category, status, department, location, warranty, and maintenance date.
 - **Asset history:** record asset changes and show activity logs.
-- **QR labels and scanning:** generate QR labels, scan an asset, or use manual lookup.
-- **Bulk operations:** import asset data and apply status changes to selected assets.
+- **QR labels and scanning:** print single or selected QR labels, scan QR codes in supported browsers, or use manual lookup.
+- **Bulk operations:** import CSV/XLSX asset data and apply status changes to selected assets.
 - **Maintenance:** identify overdue work and upcoming maintenance.
 - **Department transfers:** submit transfer requests and allow authorised users to resolve them.
 - **Consumables:** track stock quantities, reorder thresholds, and adjustments.
 - **Recycle bin:** soft-delete assets and restore them without removing their records.
 - **Notifications:** view personal and broadcast notifications and mark them as read.
 - **Reports:** department summaries, budget reporting, utilisation reporting, activity history, and CSV, Excel, or PDF exports.
-- **Authentication and roles:** employee ID/password sign-in, email OTP, passkeys, and role-based permissions.
+- **Authentication and roles:** React registration, password plus email OTP sign-in, passkey plus email OTP sign-in, self-service contact profile updates, and role-based permissions.
 
 New self-service registrations receive the **VIEWER** role. Staff and administrators have additional write permissions; destructive asset actions and selected approval actions are restricted to administrators.
 
@@ -27,7 +27,7 @@ The repository currently contains two user interfaces. They share the Django app
 | Interface | Entry point | Current role |
 | --- | --- | --- |
 | Django templates | `/` | Broader workflow coverage, including registration, profile, scanning, labels, maintenance, and reports |
-| React single-page app | `/app/` | Modern interactive interface for the dashboard, assets, transfers, consumables, notifications, and API-based sign-in |
+| React single-page app | `/app/` | Primary interactive interface for dashboard, assets, transfers, consumables, notifications, maintenance, reports, activity, registration, profile, QR labels, scanning and imports |
 
 The React app is the recommended direction for the primary user experience. The Django templates should remain available until the missing React workflows have been migrated and verified.
 
@@ -118,6 +118,10 @@ The versioned API is mounted at `/api/v1/`. Interactive API documentation is ava
 | --- | --- |
 | `POST /api/v1/auth/token/` | Validate password and begin the email OTP step |
 | `POST /api/v1/auth/token/verify/` | Verify email OTP and issue the API token |
+| `GET/POST /api/v1/auth/passkey/register/options/` | Begin passkey registration (authenticated) |
+| `POST /api/v1/auth/passkey/register/verify/` | Verify and save a passkey (authenticated) |
+| `GET /api/v1/auth/passkey/login/options/` | Begin passkey sign-in for an Employee ID |
+| `POST /api/v1/auth/passkey/login/verify/` | Verify passkey and begin mandatory email OTP |
 | `/api/v1/assets/` | Asset register, filters, exports, bulk status updates, and recycle-bin actions |
 | `/api/v1/asset-logs/` | Asset activity history |
 | `/api/v1/departments/` | Department data |
@@ -126,6 +130,12 @@ The versioned API is mounted at `/api/v1/`. Interactive API documentation is ava
 | `/api/v1/consumables/` | Consumables and stock adjustments |
 | `/api/v1/notifications/` | User-visible notifications and read actions |
 | `GET /api/v1/dashboard/stats/` | Dashboard statistics |
+| `GET /api/v1/maintenance/overview/` | Maintenance and warranty overview |
+| `GET /api/v1/reports/overview/` | Department, budget and utilisation reports |
+| `POST /api/v1/assets/import/` | CSV/XLSX bulk import (STAFF/ADMIN) |
+| `POST /api/v1/assets/scan/` | Record an authenticated asset lookup |
+| `POST /api/v1/auth/register/` | Create a VIEWER account |
+| `GET/PATCH /api/v1/profile/me/` | Read or update the current employee's contact profile |
 | `GET /api/v1/realtime/events/` | One JSON dashboard snapshot per request |
 
 The React dashboard refreshes its snapshot on a 30-second polling interval. The realtime endpoint returns a normal JSON response; it does not keep a streaming connection open.
@@ -184,8 +194,8 @@ Do not treat a successful build as proof that a production deployment is healthy
 
 ## Current limitations
 
-- The React SPA does not yet cover every workflow available in the Django templates. In particular, registration/profile management, bulk import, QR scanning and label printing, dedicated maintenance pages, and several report pages remain in the Django interface.
-- The React asset interface currently offers create, filters, bulk status updates, CSV export, details/history, and recycle-bin actions; full asset editing and all template workflows are not yet at parity.
+- The React SPA now covers the principal employee workflows, including registration, profile updates, asset editing, bulk import, QR scanning/printing, maintenance, department/budget/utilisation reports, and activity history. Some administrative configuration and Django-specific account recovery or admin tasks remain in Django admin and are not part of the React SPA.
+- The React passkey flow requires WebAuthn-compatible browser support and a correctly configured production origin/RP ID. Email OTP remains mandatory after passkey verification.
 - Email OTP depends on a correctly configured mail provider. Console email is suitable only for local development.
 - Passkeys require the deployed origin and RP ID to be configured correctly.
 - The project includes deployment configuration, but each deployment still requires environment configuration and post-deploy verification.
