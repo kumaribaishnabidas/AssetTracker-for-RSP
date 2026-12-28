@@ -5,6 +5,7 @@ import json
 import time
 
 from django.conf import settings
+from django.contrib.auth.models import User
 from django.core import signing
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
