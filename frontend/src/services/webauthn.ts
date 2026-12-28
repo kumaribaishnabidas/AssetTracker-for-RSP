@@ -1,9 +1,12 @@
 type JsonCredentialOptions = Record<string, unknown> & { challenge: string; user?: { id: string; name: string; displayName: string }; allowCredentials?: Array<Record<string, unknown> & { id: string }>; excludeCredentials?: Array<Record<string, unknown> & { id: string }> };
 
-export function decodeBase64Url(value: string): Uint8Array {
+export function decodeBase64Url(value: string): ArrayBuffer {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-  return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes.buffer as ArrayBuffer;
 }
 
 export function encodeBase64Url(value: ArrayBuffer): string {
