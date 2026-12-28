@@ -219,6 +219,20 @@ export const api = {
 
   maintenanceOverview: () => request<MaintenanceOverview>("/maintenance/overview/"),
   reportsOverview: () => request<ReportsOverview>("/reports/overview/"),
+  exportActivityCsv: async (params: { search?: string; action?: string; date_from?: string; date_to?: string } = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => value && query.set(key, value));
+    const token = getToken();
+    const response = await fetch(`${API_BASE}/asset-logs/export-csv/${query.size ? `?${query.toString()}` : ""}`, {
+      headers: token ? { Authorization: `Token ${token}` } : {},
+    });
+    if (!response.ok) throw new ApiError(`Activity export failed (${response.status})`, response.status);
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = "assettrack-activity.csv";
+    document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+  },
   activityLogs: (params: { search?: string; action?: string; date_from?: string; date_to?: string } = {}) => {
     const query = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => value && query.set(key, value));
