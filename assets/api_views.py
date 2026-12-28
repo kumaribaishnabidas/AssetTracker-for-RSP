@@ -1,23 +1,39 @@
 """DRF API views for AssetTrack (mounted at `/api/v1/`)."""
+import base64
 import csv
+import secrets
 from decimal import Decimal, InvalidOperation
+from datetime import timedelta
 import json
-import time
 
 from django.conf import settings
+from django.core.validators import validate_email
+from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.contrib.auth.password_validation import validate_password
+from django.core import signing
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
-from django.http import HttpResponse, StreamingHttpResponse
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.authtoken.models import Token
-from rest_framework.authtoken.serializers import AuthTokenSerializer
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission, IsAuthenticated
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from webauthn import (
+    base64url_to_bytes,
+    generate_authentication_options,
+    generate_registration_options,
+    options_to_json,
+    verify_authentication_response,
+    verify_registration_response,
+)
+from webauthn.helpers.structs import PublicKeyCredentialDescriptor
 
 from .models import (
     Asset,
@@ -26,8 +42,10 @@ from .models import (
     Department,
     EmployeeProfile,
     Notification,
+    ScanLog,
     TransferRequest,
 )
+from .utils import budget_by_department_quarter, utilization_by_location, parse_bulk_upload, build_assets_from_rows, send_login_otp, verify_login_otp
 from .serializers import (
     AssetLogSerializer,
     AssetSerializer,
@@ -199,6 +217,18 @@ class AssetViewSet(BaseModelViewSet):
         qs = asset.logs.select_related("asset", "performed_by").order_by("-timestamp")[:50]
         return Response(AssetLogSerializer(qs, many=True).data)
 
+    @action(detail=False, methods=["post"], url_path="scan")
+    def scan(self, request):
+        asset_id = str(request.data.get("asset_id") or "").strip()
+        if not asset_id:
+            return Response({"detail": "asset_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+        asset = Asset.objects.filter(asset_id__iexact=asset_id).first()
+        if not asset:
+            return Response({"detail": "Asset not found."}, status=status.HTTP_404_NOT_FOUND)
+        ScanLog.objects.create(asset=asset, scanned_by=request.user, method="MANUAL")
+        return Response({"asset_id": asset.asset_id, "detail": "Asset scan recorded."})
+
+
     @action(detail=False, methods=["get"], url_path="export-csv")
     def export_csv(self, request):
         """Download the currently filtered asset register as a safe CSV file."""
@@ -298,11 +328,46 @@ class AssetLogViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        qs = AssetLog.objects.select_related("asset", "performed_by")
-        asset_id = self.request.query_params.get("asset")
+        params = self.request.query_params
+        qs = AssetLog.objects.select_related("asset", "performed_by").order_by("-timestamp")
+        asset_id = params.get("asset")
+        action = params.get("action")
+        search = params.get("search")
+        date_from = params.get("date_from")
+        date_to = params.get("date_to")
         if asset_id:
             qs = qs.filter(asset__asset_id=asset_id)
+        if action:
+            qs = qs.filter(action=action)
+        if search:
+            qs = qs.filter(
+                Q(asset__asset_id__icontains=search)
+                | Q(asset__name__icontains=search)
+                | Q(remarks__icontains=search)
+                | Q(performed_by__username__icontains=search)
+            )
+        if date_from:
+            qs = qs.filter(timestamp__date__gte=date_from)
+        if date_to:
+            qs = qs.filter(timestamp__date__lte=date_to)
         return qs
+
+    @action(detail=False, methods=["get"], url_path="export-csv")
+    def export_csv(self, request):
+        response = HttpResponse(content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="assettrack-activity.csv"'
+        writer = csv.writer(response)
+        writer.writerow(["Timestamp", "Asset ID", "Asset Name", "Action", "Remarks", "Performed By"])
+        for log in self.get_queryset().iterator(chunk_size=500):
+            writer.writerow([
+                log.timestamp.isoformat(),
+                _csv_safe(log.asset.asset_id),
+                _csv_safe(log.asset.name),
+                _csv_safe(log.get_action_display()),
+                _csv_safe(log.remarks),
+                _csv_safe(log.performed_by.get_full_name() if log.performed_by else "System"),
+            ])
+        return response
 
 
 # ── Departments ─────────────────────────────────────────────────────────────
@@ -467,8 +532,247 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 # ── Auth Token ──────────────────────────────────────────────────────────────
+class ReactRegistrationView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def post(self, request):
+        email = str(request.data.get("email") or "").strip().lower()
+        first_name = str(request.data.get("first_name") or "").strip()
+        last_name = str(request.data.get("last_name") or "").strip()
+        password = request.data.get("password")
+        confirmation = request.data.get("password_confirm")
+        try:
+            validate_email(email)
+        except DjangoValidationError:
+            return Response({"email": "Enter a valid email address."}, status=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(password, str) or not isinstance(confirmation, str) or password != confirmation:
+            return Response({"password_confirm": "Passwords must match."}, status=status.HTTP_400_BAD_REQUEST)
+        if User.objects.filter(Q(username__iexact=email) | Q(email__iexact=email)).exists():
+            return Response({"email": "An account with this email already exists."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        candidate = User(username=email, email=email, first_name=first_name, last_name=last_name)
+        try:
+            validate_password(password, user=candidate)
+        except DjangoValidationError as exc:
+            return Response({"password": list(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            candidate.set_password(password)
+            candidate.save()
+            profile = EmployeeProfile.objects.create(
+                user=candidate,
+                employee_id=f"EMP-{candidate.pk:04d}",
+                role="VIEWER",
+            )
+        return Response({
+            "detail": "Account created. Sign in with your email and password, then complete email verification.",
+            "employee_id": profile.employee_id,
+        }, status=status.HTTP_201_CREATED)
+
+
+class CurrentProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        profile = EmployeeProfile.objects.filter(user=request.user).select_related("department").first()
+        if not profile:
+            return Response({"detail": "Employee profile not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({
+            "employee_id": profile.employee_id,
+            "role": profile.role,
+            "department": profile.department_id,
+            "department_name": profile.department.name if profile.department else None,
+            "phone": profile.phone,
+            "first_name": request.user.first_name,
+            "last_name": request.user.last_name,
+            "email": request.user.email,
+            "username": request.user.username,
+            "has_passkey": profile.has_passkey,
+        })
+
+    def patch(self, request):
+        profile = EmployeeProfile.objects.filter(user=request.user).first()
+        if not profile:
+            return Response({"detail": "Employee profile not found."}, status=status.HTTP_404_NOT_FOUND)
+        allowed = {"phone", "department", "first_name", "last_name"}
+        unexpected = set(request.data.keys()) - allowed
+        if unexpected:
+            return Response({"detail": "Only contact and profile fields can be updated."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        phone = request.data.get("phone", profile.phone)
+        first_name = request.data.get("first_name", request.user.first_name)
+        last_name = request.data.get("last_name", request.user.last_name)
+        if not isinstance(phone, str) or len(phone) > 15:
+            return Response({"phone": "Phone must be 15 characters or fewer."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(first_name, str) or len(first_name) > 150:
+            return Response({"first_name": "First name is too long."}, status=status.HTTP_400_BAD_REQUEST)
+        if not isinstance(last_name, str) or len(last_name) > 150:
+            return Response({"last_name": "Last name is too long."}, status=status.HTTP_400_BAD_REQUEST)
+        if "department" in request.data:
+            department_id = request.data.get("department")
+            if department_id in (None, ""):
+                profile.department = None
+            else:
+                try:
+                    profile.department = Department.objects.get(pk=int(department_id))
+                except (Department.DoesNotExist, TypeError, ValueError):
+                    return Response({"department": "Select a valid department."},
+                                    status=status.HTTP_400_BAD_REQUEST)
+        profile.phone = phone
+        request.user.first_name = first_name
+        request.user.last_name = last_name
+        with transaction.atomic():
+            profile.save(update_fields=["phone", "department"])
+            request.user.save(update_fields=["first_name", "last_name"])
+        return self.get(request)
+
+
+class PasskeyRegistrationOptions(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        profile = EmployeeProfile.objects.filter(user=request.user).first()
+        if not profile:
+            return Response({"detail": "Employee profile not found."}, status=status.HTTP_404_NOT_FOUND)
+        challenge = secrets.token_bytes(32)
+        options = generate_registration_options(
+            rp_id=settings.WEBAUTHN_RP_ID,
+            rp_name="AssetTrack",
+            user_id=request.user.pk.to_bytes(8, "big"),
+            user_name=request.user.username,
+            user_display_name=request.user.get_full_name() or request.user.username,
+            challenge=challenge,
+        )
+        payload = json.loads(options_to_json(options))
+        payload["challenge_token"] = signing.dumps({
+            "user_id": request.user.pk,
+            "challenge": base64.urlsafe_b64encode(challenge).decode().rstrip("="),
+        }, salt="assets.api_passkey_registration")
+        return Response(payload)
+
+
+class PasskeyRegistrationVerify(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        token = request.data.get("challenge_token")
+        credential = request.data.get("credential")
+        try:
+            payload = signing.loads(token, salt="assets.api_passkey_registration", max_age=300)
+            if payload.get("user_id") != request.user.pk or not isinstance(credential, dict):
+                raise ValueError("Invalid registration challenge.")
+            profile = EmployeeProfile.objects.get(user=request.user)
+            verification = verify_registration_response(
+                credential=credential,
+                expected_challenge=base64url_to_bytes(payload["challenge"]),
+                expected_rp_id=settings.WEBAUTHN_RP_ID,
+                expected_origin=settings.WEBAUTHN_ORIGIN,
+            )
+            profile.webauthn_credential_id = base64.urlsafe_b64encode(
+                verification.credential_id
+            ).decode().rstrip("=")
+            profile.webauthn_public_key = base64.urlsafe_b64encode(
+                verification.credential_public_key
+            ).decode().rstrip("=")
+            profile.webauthn_sign_count = verification.sign_count
+            profile.save(update_fields=[
+                "webauthn_credential_id", "webauthn_public_key", "webauthn_sign_count"
+            ])
+        except Exception:
+            return Response(
+                {"detail": "Passkey registration could not be verified. Please try again."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response({"ok": True})
+
+
+class PasskeyLoginOptions(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def get(self, request):
+        employee_id = str(request.query_params.get("employee_id") or "").strip()
+        profile = EmployeeProfile.objects.select_related("user").filter(
+            employee_id__iexact=employee_id,
+            user__is_active=True,
+        ).exclude(webauthn_credential_id__isnull=True).exclude(webauthn_credential_id="").first()
+        if not profile:
+            return Response({"detail": "Passkey sign-in is unavailable for this account."},
+                            status=status.HTTP_404_NOT_FOUND)
+        challenge = secrets.token_bytes(32)
+        options = generate_authentication_options(
+            rp_id=settings.WEBAUTHN_RP_ID,
+            challenge=challenge,
+            allow_credentials=[
+                PublicKeyCredentialDescriptor(id=base64url_to_bytes(profile.webauthn_credential_id))
+            ],
+        )
+        payload = json.loads(options_to_json(options))
+        payload["challenge_token"] = signing.dumps({
+            "user_id": profile.user_id,
+            "profile_id": profile.pk,
+            "challenge": base64.urlsafe_b64encode(challenge).decode().rstrip("="),
+        }, salt="assets.api_passkey_login")
+        return Response(payload)
+
+
+class PasskeyLoginVerify(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def post(self, request):
+        token = request.data.get("challenge_token")
+        credential = request.data.get("credential")
+        try:
+            payload = signing.loads(token, salt="assets.api_passkey_login", max_age=300)
+            if not isinstance(credential, dict):
+                raise ValueError("Invalid credential.")
+            profile = EmployeeProfile.objects.select_related("user").get(
+                pk=payload["profile_id"],
+                user_id=payload["user_id"],
+                user__is_active=True,
+            )
+            if not profile.webauthn_public_key or not profile.webauthn_credential_id:
+                raise ValueError("No passkey registered.")
+            verification = verify_authentication_response(
+                credential=credential,
+                expected_challenge=base64url_to_bytes(payload["challenge"]),
+                expected_rp_id=settings.WEBAUTHN_RP_ID,
+                expected_origin=settings.WEBAUTHN_ORIGIN,
+                credential_public_key=base64url_to_bytes(profile.webauthn_public_key),
+                credential_current_sign_count=profile.webauthn_sign_count,
+            )
+            credential_id = base64.urlsafe_b64encode(verification.credential_id).decode().rstrip("=")
+            if credential_id != profile.webauthn_credential_id:
+                raise ValueError("Credential mismatch.")
+            profile.webauthn_sign_count = verification.new_sign_count
+            profile.save(update_fields=["webauthn_sign_count"])
+        except Exception:
+            return Response({"detail": "Passkey could not be verified. Try password sign-in instead."},
+                            status=status.HTTP_401_UNAUTHORIZED)
+
+        try:
+            send_login_otp(profile.user)
+        except Exception:
+            return Response({"detail": "We couldn't send the required email verification code."},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        otp_challenge = signing.dumps({"user_id": profile.user_id}, salt="assets.api_login_otp")
+        return Response({
+            "otp_required": True,
+            "challenge": otp_challenge,
+            "detail": "Passkey verified. A sign-in code has been sent to your registered email address.",
+        })
+
+
 class CustomAuthToken(APIView):
-    """Exchange employee credentials for a DRF auth token."""
+    """Validate the password and start the mandatory email-OTP step."""
 
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -476,10 +780,66 @@ class CustomAuthToken(APIView):
     throttle_scope = "login"
 
     def post(self, request):
+        from rest_framework.authtoken.serializers import AuthTokenSerializer
+
         serializer = AuthTokenSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         user = serializer.validated_data["user"]
-        token, _ = Token.objects.get_or_create(user=user)
+        if not user.is_active or not user.email:
+            return Response(
+                {"detail": "An active account with an email address is required for sign-in."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            send_login_otp(user)
+        except Exception as exc:
+            message = str(exc)
+            response_status = (
+                status.HTTP_429_TOO_MANY_REQUESTS
+                if "Too many OTP requests" in message
+                else status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+            return Response(
+                {"detail": "We couldn't send a sign-in code. Please try again later."},
+                status=response_status,
+            )
+
+        challenge = signing.dumps({"user_id": user.pk}, salt="assets.api_login_otp")
+        return Response({
+            "otp_required": True,
+            "challenge": challenge,
+            "detail": "A sign-in code has been sent to your registered email address.",
+        })
+
+
+class VerifyAuthTokenOTP(APIView):
+    """Issue an API token only after the password-stage challenge and email OTP are verified."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def post(self, request):
+        challenge = request.data.get("challenge", "")
+        code = request.data.get("code", "")
+        if not isinstance(challenge, str) or not isinstance(code, str) or not code.isdigit() or len(code) != 6:
+            return Response({"detail": "A valid sign-in challenge and 6-digit code are required."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            payload = signing.loads(challenge, salt="assets.api_login_otp", max_age=300)
+            user = User.objects.get(pk=payload["user_id"], is_active=True)
+        except (signing.BadSignature, signing.SignatureExpired, KeyError, TypeError, ValueError, User.DoesNotExist):
+            return Response({"detail": "This sign-in request has expired. Please sign in again."},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        verified, error = verify_login_otp(user, code)
+        if not verified:
+            return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Rotate any previous API token only after the second factor succeeds.
+        Token.objects.filter(user=user).delete()
+        token = Token.objects.create(user=user)
         profile = getattr(user, "profile", None)
         return Response({
             "token": token.key,
@@ -593,40 +953,143 @@ def _realtime_snapshot(user):
     }
 
 
-class RealtimeEventsView(APIView):
-    """Server-Sent Events stream with live dashboard counts and activity.
 
-    Use `?once=1` for a single JSON snapshot (recommended on small WSGI hosts).
-    Streaming connections are bounded by `ASSETTRACK_SSE_MAX_EVENTS` so Gunicorn
-    threads are never pinned indefinitely.
+
+class BulkAssetImportView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        if not is_staff_or_admin(request.user):
+            return Response({"detail": "Only STAFF or ADMIN users can import assets."},
+                            status=status.HTTP_403_FORBIDDEN)
+        uploaded = request.FILES.get("file")
+        if not uploaded:
+            return Response({"detail": "Select a CSV or XLSX file to import."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if not uploaded.name.lower().endswith((".csv", ".xlsx")):
+            return Response({"detail": "Only CSV and XLSX files are supported."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        default_department = None
+        department_id = request.data.get("default_department")
+        if department_id:
+            try:
+                default_department = Department.objects.get(pk=int(department_id))
+            except (Department.DoesNotExist, TypeError, ValueError):
+                return Response({"detail": "Select a valid default department."},
+                                status=status.HTTP_400_BAD_REQUEST)
+        try:
+            rows, errors = parse_bulk_upload(
+                uploaded,
+                max_rows=getattr(settings, "BULK_UPLOAD_MAX_ROWS", 5000),
+            )
+            if errors:
+                return Response({"errors": errors}, status=status.HTTP_400_BAD_REQUEST)
+            with transaction.atomic():
+                assets = build_assets_from_rows(rows, default_department=default_department)
+                Asset.objects.bulk_create(assets)
+                created = list(Asset.objects.filter(asset_id__in=[asset.asset_id for asset in assets]))
+                for asset in created:
+                    asset.generate_qr_code()
+                    asset.generate_barcode()
+                AssetLog.objects.bulk_create([
+                    AssetLog(
+                        asset=asset,
+                        action="CREATED",
+                        remarks="Bulk-imported via React application",
+                        performed_by=request.user,
+                    )
+                    for asset in created
+                ])
+        except (ValueError, TypeError, KeyError, OSError) as exc:
+            return Response({"detail": f"Import validation failed: {exc}"},
+                            status=status.HTTP_400_BAD_REQUEST)
+        return Response({"count": len(created), "asset_ids": [asset.asset_id for asset in created]},
+                        status=status.HTTP_201_CREATED)
+
+
+class MaintenanceOverviewView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        today = timezone.now().date()
+        assets = Asset.objects.select_related("department")
+        overdue = assets.filter(next_maintenance_date__lt=today).exclude(status="RETIRED")
+        due_soon = assets.filter(
+            next_maintenance_date__gte=today,
+            next_maintenance_date__lte=today + timedelta(days=7),
+        ).exclude(status="RETIRED")
+        scheduled = assets.filter(next_maintenance_date__gt=today + timedelta(days=7)).exclude(status="RETIRED")
+        warranty_expiring = assets.filter(
+            warranty_expiry_date__gte=today,
+            warranty_expiry_date__lte=today + timedelta(days=30),
+        )
+        warranty_expired = assets.filter(warranty_expiry_date__lt=today).exclude(status="RETIRED")
+        return Response({
+            "overdue": AssetSerializer(overdue, many=True).data,
+            "due_soon": AssetSerializer(due_soon, many=True).data,
+            "scheduled": AssetSerializer(scheduled, many=True).data,
+            "warranty_expiring": AssetSerializer(warranty_expiring, many=True).data,
+            "warranty_expired": AssetSerializer(warranty_expired, many=True).data,
+        })
+
+
+class ReportsOverviewView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        today = timezone.now().date()
+        department_rows = []
+        for department in Department.objects.all():
+            assets = Asset.objects.filter(department=department)
+            current_value = sum(
+                asset.depreciated_value or 0
+                for asset in assets.exclude(status="RETIRED").only(
+                    "purchase_cost", "useful_life_years", "salvage_value_pct", "purchase_date"
+                )
+            )
+            department_rows.append({
+                "id": department.pk,
+                "department": department.name,
+                "total": assets.count(),
+                "in_use": assets.filter(status="IN_USE").count(),
+                "maintenance": assets.filter(status="MAINTENANCE").count(),
+                "retired": assets.filter(status="RETIRED").count(),
+                "overdue": assets.filter(next_maintenance_date__lt=today).exclude(status="RETIRED").count(),
+                "warranty_soon": assets.filter(
+                    warranty_expiry_date__gte=today,
+                    warranty_expiry_date__lte=today + timedelta(days=30),
+                ).count(),
+                "current_value": round(float(current_value), 2),
+            })
+        department_rows.sort(key=lambda row: row["total"], reverse=True)
+        budget = budget_by_department_quarter(quarters=4)
+        budget_rows = [
+            {
+                "department": row["department"].name,
+                "spend_per_quarter": row["spend_per_quarter"],
+                "total_spend": row["total_spend"],
+                "current_value": row["current_value"],
+            }
+            for row in budget["rows"]
+        ]
+        return Response({
+            "departments": department_rows,
+            "unassigned_assets": Asset.objects.filter(department__isnull=True).count(),
+            "budget": {"labels": budget["labels"], "rows": budget_rows},
+            "utilization": utilization_by_location(),
+        })
+
+
+class RealtimeEventsView(APIView):
+    """Return one dashboard snapshot per request; clients poll at a bounded interval.
+
+    A non-streaming response avoids holding a Gunicorn worker for the lifetime of
+    a dashboard connection. The optional once query parameter remains compatible
+    with existing React clients.
     """
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if request.query_params.get("once") in {"1", "true", "yes"}:
-            return Response(_realtime_snapshot(request.user))
-
-        max_events = max(1, int(getattr(settings, "SSE_MAX_EVENTS", 6)))
-        interval = max(1.0, float(getattr(settings, "SSE_POLL_INTERVAL", 5)))
-
-        def event_stream():
-            yield "retry: 15000\n\n"
-            last_payload = None
-            for idx in range(max_events):
-                try:
-                    payload = json.dumps(_realtime_snapshot(request.user), default=str)
-                except Exception:
-                    payload = json.dumps({"type": "error"})
-                if payload != last_payload:
-                    last_payload = payload
-                    yield f"event: snapshot\ndata: {payload}\n\n"
-                else:
-                    yield ": heartbeat\n\n"
-                if idx < max_events - 1:
-                    time.sleep(interval)
-
-        response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
-        response["Cache-Control"] = "no-cache"
-        response["X-Accel-Buffering"] = "no"
-        return response
+        return Response(_realtime_snapshot(request.user))

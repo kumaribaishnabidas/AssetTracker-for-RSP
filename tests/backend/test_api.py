@@ -11,20 +11,6 @@ def auth(client, user):
     return client
 
 
-class TestTokenAuth:
-    def test_token_endpoint_returns_token_and_role(self, api_client, admin_user):
-        response = api_client.post(
-            "/api/v1/auth/token/",
-            {"username": "admin", "password": "StrongPass123!"},
-            format="json",
-        )
-        assert response.status_code == 200
-        body = response.json()
-        assert body["token"]
-        assert body["role"] == "ADMIN"
-        assert body["employee_id"] == "EMP-ADMIN"
-
-
 class TestAssetAPI:
     def test_requires_authentication(self, api_client):
         response = api_client.get("/api/v1/assets/")
@@ -220,20 +206,11 @@ class TestDjangoViewsPermissionHardening:
         asset.refresh_from_db()
         assert asset.status == "IN_USE"
 
-    def test_dashboard_renders_for_authenticated_user(self, client, staff_user):
+    def test_dashboard_redirects_to_react_for_authenticated_user(self, client, staff_user):
         client.force_login(staff_user)
         response = client.get(reverse("dashboard"))
-        assert response.status_code == 200
-
-    def test_face_login_disabled_by_default(self, client, settings):
-        settings.ALLOW_FACE_LOGIN = False
-        response = client.post(
-            reverse("face_login_verify"),
-            data="{}",
-            content_type="application/json",
-        )
-        assert response.status_code == 403
-
+        assert response.status_code == 302
+        assert response["Location"] == "/app/"
 
 class TestHardeningAndNewFeatures:
     def test_healthz_endpoint(self, client):

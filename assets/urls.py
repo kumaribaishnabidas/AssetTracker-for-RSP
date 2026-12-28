@@ -1,3 +1,4 @@
+from django.shortcuts import redirect
 from django.urls import path
 
 from . import views
@@ -5,7 +6,8 @@ from . import views
 urlpatterns = [
     path("app/",                          views.frontend_app,            name="frontend_app"),
     path("app/<path:anything>",           views.frontend_app),
-    path("",                              views.dashboard,               name="dashboard"),
+    path("",                              lambda request: redirect("frontend_app"), name="dashboard"),
+    path("legacy-dashboard/",             views.dashboard,               name="legacy_dashboard"),
     path("assets/",                       views.asset_list,              name="asset_list"),
     path("assets/add/",                   views.asset_add,               name="asset_add"),
     path("assets/bulk-import/",           views.bulk_import,             name="bulk_import"),
@@ -37,13 +39,10 @@ urlpatterns = [
     path("register/",                     views.register_view,           name="register"),
     path("otp/verify/",                   views.otp_verify_view,         name="otp_verify"),
     path("otp/resend/",                   views.otp_resend_view,         name="otp_resend"),
-    path("api/employee-suggest/",         views.employee_suggest,        name="employee_suggest"),
 
     # Optional convenience sign-in endpoints
     path("api/passkey/register-options/", views.passkey_register_options, name="passkey_register_options"),
     path("api/passkey/register-verify/",  views.passkey_register_verify,  name="passkey_register_verify"),
     path("api/passkey/login-options/",    views.passkey_login_options,    name="passkey_login_options"),
     path("api/passkey/login-verify/",     views.passkey_login_verify,     name="passkey_login_verify"),
-    path("api/face/enroll/",              views.face_enroll,              name="face_enroll"),
-    path("api/face/login-verify/",        views.face_login_verify,        name="face_login_verify"),
 ]

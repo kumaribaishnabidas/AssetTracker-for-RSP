@@ -57,7 +57,7 @@ class TestUserAuthentication:
         user = User.objects.get(username="EMP-NEW01")
         assert user.check_password("StrongPass123!")
         profile = EmployeeProfile.objects.get(user=user)
-        assert profile.role == "STAFF"
+        assert profile.role == "VIEWER"
 
 
 @pytest.mark.django_db

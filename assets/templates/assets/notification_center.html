@@ -11,14 +11,18 @@
 
 <div class="card-dark p-0 overflow-hidden">
   {% for n in notes %}
-  <a href="{% url 'notification_mark_read' n.pk %}" class="d-flex gap-3 align-items-start" style="padding:14px 18px;border-bottom:1px solid var(--border);text-decoration:none;{% if not n.is_read %}background:rgba(43,127,255,.04);{% endif %}">
+  <div class="d-flex gap-3 align-items-start" style="padding:14px 18px;border-bottom:1px solid var(--border);{% if not n.is_read %}background:rgba(43,127,255,.04);{% endif %}">
     <i class="bi {% if n.category == 'MAINTENANCE_OVERDUE' %}bi-exclamation-triangle-fill{% elif n.category == 'WARRANTY_EXPIRING' %}bi-shield-exclamation{% elif n.category == 'LOW_STOCK' %}bi-box-seam{% else %}bi-info-circle{% endif %}" style="font-size:1.2rem;margin-top:2px;color:{% if n.category == 'MAINTENANCE_OVERDUE' %}var(--danger){% elif n.category == 'WARRANTY_EXPIRING' or n.category == 'LOW_STOCK' %}var(--warn){% else %}var(--info){% endif %};" aria-hidden="true"></i>
     <div style="flex:1;">
       <div style="font-weight:600;color:var(--text);font-size:.88rem;">{{ n.title }} {% if not n.is_read %}<span class="status-pill" style="background:rgba(43,127,255,.15);color:var(--accent);font-size:.62rem;">New</span>{% endif %}</div>
       <div style="font-size:.8rem;color:var(--text2);">{{ n.message }}</div>
     </div>
-    <div style="font-size:.72rem;color:var(--muted);white-space:nowrap;">{{ n.created_at|date:"d M, H:i" }}</div>
-  </a>
+    <div class="d-flex flex-column align-items-end gap-2">
+      <div style="font-size:.72rem;color:var(--muted);white-space:nowrap;">{{ n.created_at|date:"d M, H:i" }}</div>
+      {% if not n.is_read %}<form method="post" action="{% url 'notification_mark_read' n.pk %}">{% csrf_token %}<button class="btn btn-sm btn-outline-light" type="submit">Mark as read</button></form>{% endif %}
+      {% if n.asset %}<a href="{% url 'asset_detail' n.asset.asset_id %}" class="small">View asset</a>{% endif %}
+    </div>
+  </div>
   {% empty %}
   <div style="text-align:center;padding:50px;color:var(--muted);">
     <i class="bi bi-check2-circle" style="font-size:2rem;display:block;margin-bottom:8px;" aria-hidden="true"></i>

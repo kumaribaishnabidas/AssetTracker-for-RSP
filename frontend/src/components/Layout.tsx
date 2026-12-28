@@ -9,6 +9,12 @@ const links = [
   { to: "/transfers", label: "Transfers" },
   { to: "/consumables", label: "Consumables" },
   { to: "/notifications", label: "Notifications" },
+  { to: "/maintenance", label: "Maintenance" },
+  { to: "/reports", label: "Reports" },
+  { to: "/activity", label: "Activity" },
+  { to: "/scan", label: "Scan" },
+  { to: "/assets/import", label: "Bulk import" },
+  { to: "/profile", label: "My profile" },
 ];
 
 export default function Layout() {
@@ -16,6 +22,7 @@ export default function Layout() {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const visibleLinks = links.filter((link) => link.to !== "/assets/import" || user?.role === "ADMIN" || user?.role === "STAFF");
 
   useEffect(() => {
     let active = true;
@@ -75,7 +82,7 @@ export default function Layout() {
             </NavLink>
 
             <nav className="hidden items-center gap-1 md:flex">
-              {links.map((link) => (
+              {visibleLinks.map((link) => (
                 <NavLink
                   key={link.to}
                   to={link.to}
@@ -118,7 +125,7 @@ export default function Layout() {
         {mobileOpen && (
           <nav className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
             <div className="flex flex-col gap-1">
-              {links.map((link) => (
+              {visibleLinks.map((link) => (
                 <NavLink
                   key={link.to}
                   to={link.to}

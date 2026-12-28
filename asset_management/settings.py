@@ -209,6 +209,30 @@ X_FRAME_OPTIONS = "DENY"
 # address your team actually uses so scanned labels resolve on any device.
 SITE_BASE_URL = os.getenv("ASSETTRACK_SITE_BASE_URL", "http://localhost:8000").rstrip("/")
 
+# WebAuthn security origin and relying-party identifier. Configure these explicitly when
+# the public application URL differs from SITE_BASE_URL (for example behind a proxy).
+_webauthn_default_origin = (
+    f"https://{RENDER_EXTERNAL_HOSTNAME}"
+    if RENDER_EXTERNAL_HOSTNAME
+    else SITE_BASE_URL
+)
+WEBAUTHN_ORIGIN = os.getenv("WEBAUTHN_ORIGIN", _webauthn_default_origin).rstrip("/")
+_webauthn_origin_parts = urlparse(WEBAUTHN_ORIGIN)
+if (
+    _webauthn_origin_parts.scheme not in {"http", "https"}
+    or not _webauthn_origin_parts.hostname
+    or _webauthn_origin_parts.path not in {"", "/"}
+    or _webauthn_origin_parts.query
+    or _webauthn_origin_parts.fragment
+):
+    raise ImproperlyConfigured("WEBAUTHN_ORIGIN must be an HTTP(S) origin without a path.")
+if not DEBUG and _webauthn_origin_parts.scheme != "https":
+    raise ImproperlyConfigured("WEBAUTHN_ORIGIN must use HTTPS when DJANGO_DEBUG is False.")
+WEBAUTHN_RP_ID = os.getenv("WEBAUTHN_RP_ID", _webauthn_origin_parts.hostname).strip().lower()
+if not WEBAUTHN_RP_ID or "/" in WEBAUTHN_RP_ID or ":" in WEBAUTHN_RP_ID:
+    raise ImproperlyConfigured("WEBAUTHN_RP_ID must be a hostname.")
+
+
 # Email delivery. Console backend prints messages to the terminal for local setup;
 # configure SMTP when you want reset links and login codes delivered to real inboxes.
 EMAIL_BACKEND = os.getenv("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")

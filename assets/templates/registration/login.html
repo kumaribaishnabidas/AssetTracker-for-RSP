@@ -79,18 +79,6 @@ body{
 .dark-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(43,127,255,.15);}
 #pwd{padding-right:44px;}
 
-/* Employee-ID suggestion popup (shows matching names above the input as they type) */
-.suggest-box{
-  position:absolute;bottom:calc(100% + 6px);left:0;right:0;background:var(--input-bg);
-  border:1px solid var(--border2);border-radius:10px;overflow:hidden;z-index:20;
-  box-shadow:0 8px 24px rgba(0,0,0,.25);display:none;
-}
-.suggest-box.show{display:block;animation:fadeDown .2s ease both;}
-@keyframes fadeDown{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:translateY(0);}}
-.suggest-item{padding:9px 14px;font-size:.8rem;color:var(--text2);cursor:pointer;display:flex;justify-content:space-between;gap:8px;}
-.suggest-item:hover{background:var(--card-bg);color:var(--text);}
-.suggest-item b{color:var(--text);}
-
 .remember-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:6px;}
 .check-label{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.8rem;color:var(--text2);}
 .check-label input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:pointer;}
@@ -142,7 +130,7 @@ body{
 .divider{border:none;border-top:1px solid var(--border);margin:18px 0;}
 
 @media (prefers-reduced-motion: reduce){
-  .bg-anim span,.login-card,.suggest-box.show,.shake{animation:none!important;}
+   .bg-anim span,.login-card,.shake{animation:none!important;}
   .btn-login,.fast-btn,.dark-input,.status-banner,.error-box{transition:none!important;}
   .btn-login:hover{transform:none!important;}
 }
@@ -188,7 +176,6 @@ body{
         <div class="input-wrap">
           <i class="bi bi-person-badge input-icon" aria-hidden="true"></i>
           <input type="text" name="employee_id" id="emp-input" class="dark-input" placeholder="e.g. RSP-EMP-001" autocomplete="username" required>
-          <div class="suggest-box" id="suggest-box"></div>
         </div>
       </div>
       <div class="form-group">
@@ -227,9 +214,8 @@ body{
 
     <div class="fast-signin">
       <button type="button" class="fast-btn" id="passkey-btn" aria-label="Sign in with a passkey"><i class="bi bi-fingerprint" aria-hidden="true"></i>Passkey</button>
-      <button type="button" class="fast-btn" id="face-btn" aria-label="Sign in with face recognition"><i class="bi bi-camera" aria-hidden="true"></i>Face sign-in</button>
     </div>
-    <p class="fast-hint">Set up a passkey or face sign-in from your Profile page after signing in once. Have your Employee ID handy.</p>
+    <p class="fast-hint">Set up a passkey from your Profile page after signing in once. Have your Employee ID handy.</p>
 
     <hr class="divider">
     <div class="footer-note">
@@ -238,11 +224,6 @@ body{
   </div>
 </div>
 
-<!-- hidden camera element for face sign-in -->
-<video id="face-video" autoplay playsinline style="display:none;width:1px;height:1px;"></video>
-<canvas id="face-canvas" style="display:none;"></canvas>
-
-<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
 <script>
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -273,35 +254,6 @@ if (!prefersReducedMotion.matches) document.getElementById('login-card').classLi
 
 document.getElementById('login-form').addEventListener('submit', function(){
   statusBanner.hidden = true;
-});
-
-// ── Employee-ID autosuggest: shows matching IDs/names as the person types ──
-const empInput = document.getElementById('emp-input');
-const suggestBox = document.getElementById('suggest-box');
-let suggestTimer;
-empInput.addEventListener('input', function(){
-  if(!statusBanner.hidden) statusBanner.hidden = true;
-  clearTimeout(suggestTimer);
-  const q = this.value.trim();
-  if(q.length < 1){ suggestBox.classList.remove('show'); return; }
-  suggestTimer = setTimeout(() => {
-    fetch(`/api/employee-suggest/?q=${encodeURIComponent(q)}`)
-      .then(r => r.json())
-      .then(data => {
-        if(!data.results || !data.results.length){ suggestBox.classList.remove('show'); return; }
-        suggestBox.innerHTML = data.results.map(r =>
-          `<div class="suggest-item" data-id="${r.employee_id}"><b>${r.employee_id}</b><span>${r.name}</span></div>`
-        ).join('');
-        suggestBox.classList.add('show');
-      }).catch(()=>{});
-  }, 200);
-});
-suggestBox.addEventListener('click', function(e){
-  const item = e.target.closest('.suggest-item');
-  if(item){ empInput.value = item.dataset.id; suggestBox.classList.remove('show'); }
-});
-document.addEventListener('click', function(e){
-  if(!e.target.closest('.form-group')) suggestBox.classList.remove('show');
 });
 
 // ── Real passkey sign-in: needs the Employee ID first (to look up which credential to
@@ -347,9 +299,16 @@ document.getElementById('passkey-btn').addEventListener('click', async () => {
     const resp = await fetch('/api/passkey/login-verify/', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
       body: JSON.stringify({
-        authenticator_data: bufToB64url(assertion.response.authenticatorData),
-        client_data_json: bufToB64url(assertion.response.clientDataJSON),
-        signature: bufToB64url(assertion.response.signature),
+        id: assertion.id,
+        rawId: bufToB64url(assertion.rawId),
+        type: assertion.type,
+        response: {
+          authenticatorData: bufToB64url(assertion.response.authenticatorData),
+          clientDataJSON: bufToB64url(assertion.response.clientDataJSON),
+          signature: bufToB64url(assertion.response.signature),
+          userHandle: assertion.response.userHandle ? bufToB64url(assertion.response.userHandle) : null,
+        },
+        clientExtensionResults: assertion.getClientExtensionResults ? assertion.getClientExtensionResults() : {},
       }),
     });
     const result = await resp.json();
@@ -360,47 +319,6 @@ document.getElementById('passkey-btn').addEventListener('click', async () => {
   }
 });
 
-// ── Real face sign-in using face-api.js (loaded from CDN), computing an actual descriptor
-// in the browser and sending only the numeric vector — never the image itself ──
-const FACE_MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
-let faceModelsLoaded = false;
-async function loadFaceApiModels(){
-  if(faceModelsLoaded) return;
-  await faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL);
-  await faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODEL_URL);
-  await faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URL);
-  faceModelsLoaded = true;
-}
-
-document.getElementById('face-btn').addEventListener('click', async () => {
-  const video = document.getElementById('face-video');
-  try{
-    await loadFaceApiModels();
-    const stream = await navigator.mediaDevices.getUserMedia({ video: {} });
-    video.srcObject = stream;
-    await new Promise(r => video.onloadedmetadata = () => { video.play(); r(); });
-    await new Promise(r => setTimeout(r, 500));
-
-    const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
-      .withFaceLandmarks().withFaceDescriptor();
-    stream.getTracks().forEach(t => t.stop());
-
-    if(!detection){
-      showStatus('We couldn’t spot a face in the camera view. Try facing the camera directly in good lighting, then choose Face sign-in again.', 'error');
-      return;
-    }
-
-    const resp = await fetch('/api/face/login-verify/', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
-      body: JSON.stringify({ descriptor: Array.from(detection.descriptor) }),
-    });
-    const result = await resp.json();
-    if(result.ok){ showStatus('Face matched — opening your dashboard…', 'success'); window.location.href = result.redirect || '/'; }
-    else{ showStatus(result.error || 'We couldn’t match that face. Try again in good lighting, or sign in with your password.', 'error'); }
-  }catch(e){
-    showStatus('Camera unavailable, or your face hasn’t been enrolled yet. Check your browser’s camera permission, or sign in with your password once and set up face sign-in from your Profile page.', 'error');
-  }
-});
 </script>
 </body>
 </html>

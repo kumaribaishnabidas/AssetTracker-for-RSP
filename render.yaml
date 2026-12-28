@@ -4,7 +4,7 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /healthz/
-    autoDeploy: true
+    autoDeploy: false
     envVars:
       - key: DJANGO_DEBUG
         value: "False"
@@ -34,12 +34,12 @@ services:
         value: "2"
       - key: CELERY_TASK_ALWAYS_EAGER
         value: "True"
-      - key: ASSETTRACK_SSE_MAX_EVENTS
-        value: "4"
-      - key: ASSETTRACK_SSE_INTERVAL
-        value: "5"
       - key: ASSETTRACK_SITE_BASE_URL
         value: "https://assettracker-rsp.onrender.com"
+      - key: WEBAUTHN_ORIGIN
+        value: "https://assettracker-rsp.onrender.com"
+      - key: WEBAUTHN_RP_ID
+        value: "assettracker-rsp.onrender.com"
       - key: ASSETTRACK_HIDE_DEMO_OTP
         value: "True"
       # Optional: configure SMTP for real password-reset and 2FA emails

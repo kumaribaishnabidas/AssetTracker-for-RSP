@@ -159,3 +159,59 @@ export interface RealtimeSnapshot {
     created_at: string | null;
   }>;
 }
+
+
+export interface MaintenanceOverview {
+  overdue: Asset[];
+  due_soon: Asset[];
+  scheduled: Asset[];
+  warranty_expiring: Asset[];
+  warranty_expired: Asset[];
+}
+
+export interface ReportsOverview {
+  departments: Array<{
+    id: number;
+    department: string;
+    total: number;
+    in_use: number;
+    maintenance: number;
+    retired: number;
+    overdue: number;
+    warranty_soon: number;
+    current_value: number;
+  }>;
+  unassigned_assets: number;
+  budget: {
+    labels: string[];
+    rows: Array<{
+      department: string;
+      spend_per_quarter: number[];
+      total_spend: number;
+      current_value: number;
+    }>;
+  };
+  utilization: Array<{
+    location: string;
+    total: number;
+    in_use: number;
+    maintenance: number;
+    retired: number;
+    transferred: number;
+    idle_score: number;
+  }>;
+}
+
+
+export interface CurrentProfile {
+  employee_id: string;
+  role: "ADMIN" | "STAFF" | "VIEWER";
+  department: number | null;
+  department_name: string | null;
+  phone: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  username: string;
+  has_passkey: boolean;
+}

@@ -24,6 +24,14 @@ def _test_settings(settings):
 
 
 @pytest.fixture
+def department(db):
+    from assets.models import Department
+
+    department, _ = Department.objects.get_or_create(name="Test Workshop")
+    return department
+
+
+@pytest.fixture
 def make_user(db, django_user_model):
     from assets.models import Department, EmployeeProfile
 
