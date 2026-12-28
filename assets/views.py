@@ -345,7 +345,7 @@ def passkey_login_verify(request):
     request.session.pop("passkey_login_employee_id", None)
     login(request, profile.user, backend="assets.backends.EmployeeAuthBackend")
     return JsonResponse({"ok": True, "redirect": "/"})
-    
+
 
 # ──────────────────── DASHBOARD ────────────────────
 @login_required
