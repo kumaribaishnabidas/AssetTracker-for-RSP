@@ -7,6 +7,9 @@ import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
 import NotificationsPage from "./pages/NotificationsPage";
 import TransfersPage from "./pages/TransfersPage";
+import MaintenancePage from "./pages/MaintenancePage";
+import ReportsPage from "./pages/ReportsPage";
+import ActivityPage from "./pages/ActivityPage";
 import { useAuth } from "./auth";
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -31,6 +34,9 @@ export default function App() {
         <Route path="/transfers" element={<TransfersPage />} />
         <Route path="/consumables" element={<ConsumablesPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/maintenance" element={<MaintenancePage />} />
+        <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/activity" element={<ActivityPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
