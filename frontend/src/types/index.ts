@@ -1,0 +1,1 @@
+export interface User { id: string; name: string; email: string; role:  admin | user; } export interface Asset { id: string; name: string; description: string; department: string; status: active | maintained | retired; created_at: string; }

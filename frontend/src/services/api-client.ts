@@ -1,0 +1,1 @@
+import axios from  axios; const api = axios.create({ baseURL: /api/v1, timeout: 10000 }); export const get = (endpoint: string) => api.get(endpoint); export const post = (endpoint: string, data: any) => api.post(endpoint, data); export const put = (endpoint: string, data: any) => api.put(endpoint, data); export const del = (endpoint: string) => api.delete(endpoint);

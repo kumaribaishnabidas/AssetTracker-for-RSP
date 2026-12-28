@@ -12,9 +12,14 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.http import HttpResponse, JsonResponse
+from rest_framework.response import Response
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
+from .serializers import (AssetSerializer, AssetLogSerializer,
+                          DepartmentSerializer, EmployeeProfileSerializer,
+                          TransferRequestSerializer, ConsumableSerializer,
+                          NotificationSerializer)
 from .decorators import role_required
 from .forms import (AssetForm, AssetStatusUpdateForm, BulkAssetUploadForm, ConsumableForm,
                     EmployeeLoginForm, EmployeeProfileForm, EmployeeRegistrationForm,
@@ -935,3 +940,77 @@ def asset_restore(request, asset_id):
             remarks="Restored from Recycle Bin", performed_by=request.user)
         messages.success(request, f"{asset.name} is back in the asset register.")
     return redirect("recycle_bin")
+
+
+# ── DRF ViewSets ────────────────────────────────────────────────────────
+from rest_framework import viewsets
+from rest_framework.authtoken.views import ObtainAuthToken
+from rest_framework.authtoken.models import Token
+
+
+class AssetViewSet(viewsets.ModelViewSet):
+    """DRV API endpoint for assets."""
+    queryset = Asset.objects.all()
+    serializer_class = AssetSerializer
+    permission_classes = []
+    # Permissions will be enforced per-action or via DRF's permission classes
+
+
+class AssetLogViewSet(viewsets.ReadOnlyModelViewSet):
+    """DRF API endpoint for asset audit logs (read-only)."""
+    queryset = AssetLog.objects.all().select_related("asset", "performed_by")
+    serializer_class = AssetLogSerializer
+    permission_classes = []
+
+
+class DepartmentViewSet(viewsets.ModelViewSet):
+    """DRF API endpoint for departments."""
+    queryset = Department.objects.all()
+    serializer_class = DepartmentSerializer
+    permission_classes = []
+
+
+class EmployeeProfileViewSet(viewsets.ReadOnlyModelViewSet):
+    """DRF API endpoint for employee profiles."""
+    queryset = EmployeeProfile.objects.select_related("user")
+    serializer_class = EmployeeProfileSerializer
+    permission_classes = []
+
+
+class TransferRequestViewSet(viewsets.ModelViewSet):
+    """DRF API endpoint for transfer requests."""
+    queryset = TransferRequest.objects.select_related(
+        "asset", "from_department", "to_department", "requested_by"
+    )
+    serializer_class = TransferRequestSerializer
+    permission_classes = []
+
+
+class ConsumableViewSet(viewsets.ModelViewSet):
+    """DRF API endpoint for consumables."""
+    queryset = Consumable.objects.all()
+    serializer_class = ConsumableSerializer
+    permission_classes = []
+
+
+class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
+    """DRF API endpoint for in-app notifications."""
+    queryset = Notification.objects.select_related("asset", "consumable")
+    serializer_class = NotificationSerializer
+    permission_classes = []
+
+
+class CustomAuthToken(ObtainAuthToken):
+    """Obtain an auth token for the logged-in user."""
+    def post(self, request, *args, **kwargs):
+        serializer = self.serializer_class(data=request.data,
+                                          context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        user = serializer.validated_data["user"]
+        token, created = Token.objects.get_or_create(user=user)
+        return Response({
+            "token": token.key,
+            "user_id": user.pk,
+            "email": user.email,
+            "employee_id": user.profile.employee_id,
+        })

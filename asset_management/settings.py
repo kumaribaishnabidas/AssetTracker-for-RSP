@@ -1,4 +1,4 @@
-"""Settings for AssetTrack (RSP).
+﻿"""Settings for AssetTrack (RSP).
 
 Configuration is read from environment variables so the same codebase can run on a
 laptop, an office LAN server, or a hosted deployment without editing source files.
@@ -42,12 +42,15 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "rest_framework",
+    "corsheaders",
     "assets",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -76,7 +79,7 @@ TEMPLATES = [
 
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.sqlite3",
+        "ENGINE": "django.db.backends.postgresql",
         "NAME": os.getenv("DJANGO_DB_NAME") or str(BASE_DIR / "db.sqlite3"),
     }
 }
@@ -129,12 +132,12 @@ SITE_BASE_URL = os.getenv("ASSETTRACK_SITE_BASE_URL", "http://localhost:8000").r
 # Email delivery. Console backend prints messages to the terminal for local setup;
 # configure SMTP when you want reset links and login codes delivered to real inboxes.
 EMAIL_BACKEND = os.getenv("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
-EMAIL_HOST = os.getenv("DJANGO_EMAIL_HOST", "")
+EMAIL_HOST = os.getenv("DJANGO_EMAIL_HOST", "smtp.example.com")
 EMAIL_PORT = int(os.getenv("DJANGO_EMAIL_PORT", "587"))
-EMAIL_HOST_USER = os.getenv("DJANGO_EMAIL_HOST_USER", "")
+EMAIL_HOST_USER = os.getenv("DJANGO_EMAIL_HOST_USER", "assettrack@example.com")
 EMAIL_HOST_PASSWORD = os.getenv("DJANGO_EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env_bool("DJANGO_EMAIL_USE_TLS", True)
-DEFAULT_FROM_EMAIL = os.getenv("DJANGO_DEFAULT_FROM_EMAIL", "AssetTrack <no-reply@assettrack.local>")
+DEFAULT_FROM_EMAIL = os.getenv("DJANGO_DEFAULT_FROM_EMAIL", "AssetTrack <no-reply@example.com>")
 
 # Show the generated 6-digit code on screen only while using the console backend.
 DEMO_OTP_DISPLAY = EMAIL_BACKEND.endswith("console.EmailBackend") and not env_bool("ASSETTRACK_HIDE_DEMO_OTP", False)
@@ -150,3 +153,25 @@ SESSION_COOKIE_AGE = REMEMBER_ME_SESSION_SECONDS
 # Bulk CSV/XLSX upload ceiling and demonstration-data seeding.
 BULK_UPLOAD_MAX_ROWS = int(os.getenv("ASSETTRACK_BULK_UPLOAD_MAX_ROWS", "5000"))
 DAILY_SEED_COUNT = int(os.getenv("ASSETTRACK_DAILY_SEED_COUNT", "100"))
+
+# ── REST Framework ──────────────────────────────────────────────────────────
+REST_FRAMEWORK = {
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+    ],
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+        "rest_framework.authentication.BasicAuthentication",
+    ],
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 25,
+    "UNAUTHENTICATED_USER_RENDERER_CLASS": "rest_framework.renderers.BrowsableAPIRenderer",
+}
+
+# ── CORS ──────────────────────────────────────────────────────────────────────
+# Allow the React development server and production origin
+CORS_ALLOWED_ORIGINS = env_list(
+    "CORS_ALLOWED_ORIGINS",
+    "http://localhost:3000,http://127.0.0.1:3000",
+)
+CORS_ALLOW_CREDENTIALS = True

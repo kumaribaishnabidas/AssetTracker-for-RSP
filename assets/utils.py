@@ -503,10 +503,18 @@ def send_login_otp(user):
     """Generates a 6-digit OTP, stores its SHA-256 hash with a 5-minute expiry, and emails it
     via the configured EMAIL_BACKEND (console backend in development — the code will appear
     in the server log/terminal rather than a real inbox until SMTP is configured)."""
+
     import hashlib
     import secrets as _secrets
     from django.core.mail import send_mail
+    from django.core.cache import cache
     from assets.models import LoginOTP
+
+    # Rate limiting: allow max 3 OTP requests per hour per user
+    cache_key = f"otp_requests_{user.id}"
+    request_count = cache.get(cache_key, 0)
+    if request_count >= 3:
+        raise Exception("Too many OTP requests. Please wait an hour before trying again.")
 
     code = f"{_secrets.randbelow(1000000):06d}"
     code_hash = hashlib.sha256(code.encode()).hexdigest()
@@ -514,13 +522,15 @@ def send_login_otp(user):
         user=user, code_hash=code_hash,
         expires_at=timezone_now() + timedelta(minutes=5),
     )
+    cache.set(cache_key, request_count + 1, 3600)  # track within 1-hour window
+
     send_mail(
         subject="Your AssetTrack sign-in code",
         message=f"Your one-time sign-in code is {code}. It expires in 5 minutes.\n\n"
                 f"If you didn't request this, you can ignore this email.",
         from_email=getattr(settings, "DEFAULT_FROM_EMAIL", None),
         recipient_list=[user.email] if user.email else [],
-        fail_silently=True,
+        fail_silently=False,
     )
     return code  # displayed on screen only when DEMO_OTP_DISPLAY is enabled for console email
 
