@@ -118,7 +118,7 @@ The versioned API is mounted at `/api/v1/`. Interactive API documentation is ava
 | --- | --- |
 | `POST /api/v1/auth/token/` | Validate password and begin the email OTP step |
 | `POST /api/v1/auth/token/verify/` | Verify email OTP and issue the API token |
-| `GET/POST /api/v1/auth/passkey/register/options/` | Begin passkey registration (authenticated) |
+| `GET /api/v1/auth/passkey/register/options/` | Begin passkey registration (authenticated) |
 | `POST /api/v1/auth/passkey/register/verify/` | Verify and save a passkey (authenticated) |
 | `GET /api/v1/auth/passkey/login/options/` | Begin passkey sign-in for an Employee ID |
 | `POST /api/v1/auth/passkey/login/verify/` | Verify passkey and begin mandatory email OTP |
