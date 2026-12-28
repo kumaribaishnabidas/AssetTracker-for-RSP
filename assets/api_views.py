@@ -518,6 +518,8 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
 class ReactRegistrationView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
 
     def post(self, request):
         email = str(request.data.get("email") or "").strip().lower()
@@ -673,6 +675,8 @@ class PasskeyRegistrationVerify(APIView):
 class PasskeyLoginOptions(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
 
     def get(self, request):
         employee_id = str(request.query_params.get("employee_id") or "").strip()
