@@ -43,7 +43,7 @@ export default function ProfilePage() {
       if (!window.PublicKeyCredential) throw new Error("This browser does not support passkeys.");
       const options = await api.passkeyRegistrationOptions();
       const credential = await navigator.credentials.create({
-        publicKey: creationOptions(options as Parameters<typeof creationOptions>[0]),
+        publicKey: creationOptions(options as unknown as Parameters<typeof creationOptions>[0]),
       });
       if (!(credential instanceof PublicKeyCredential)) throw new Error("Passkey setup was cancelled.");
       await api.verifyPasskeyRegistration(options.challenge_token, serializeRegistration(credential));
