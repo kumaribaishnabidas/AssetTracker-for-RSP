@@ -1,5 +1,6 @@
 import uuid
 from io import BytesIO
+from urllib.parse import urlencode
 import qrcode
 from django.core.files import File
 from django.db import models
@@ -132,7 +133,7 @@ class Asset(models.Model):
 
     def generate_qr_code(self):
         from django.conf import settings
-        path = reverse("asset_detail", args=[self.asset_id])
+        path = f"/app/assets?{urlencode({'search': self.asset_id})}"
         base = getattr(settings, "SITE_BASE_URL", "").rstrip("/")
         url  = f"{base}{path}" if base else path
         qr  = qrcode.QRCode(version=1, box_size=8, border=4)
